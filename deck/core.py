@@ -1,0 +1,204 @@
+"""paths, the tmux wrapper and the tab registry.
+
+layout:
+  ~/claude                      home base (DECK_HOME): every project lives below it
+  ~/claude/.deck/               harness state
+    tabs.json                   tab id -> {cwd, session, title, case}  (kept by the daemon)
+    tabs/<id>/out/              context outputs of one tab (index.jsonl + files)
+  ~/claude/agentdeck            this code
+
+tmux: its own server (-L deck) run by systemd (deck.service). Session "main" owns the
+windows; every attached client gets its own grouped session, so the desktop and the
+browser can look at different tabs. A tab = one window: agent | viewer / scratch shell.
+"""
+import json, os, secrets, shlex, subprocess, time
+
+HOME = os.path.expanduser(os.environ.get("DECK_HOME", "~/claude"))
+STATE = os.path.join(HOME, ".deck")
+CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CONF = os.path.join(CODE, "conf", "tmux.conf")
+SOCKET = "deck"
+MAIN = "main"
+DECK = os.path.join(CODE, "bin", "deck")
+
+
+def now():
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def load(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def save(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".new"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+# --- tmux ---------------------------------------------------------------------
+
+def tmux(*args, check=False):
+    r = subprocess.run(["tmux", "-L", SOCKET, "-f", CONF, *args], capture_output=True, text=True)
+    if check and r.returncode:
+        raise RuntimeError(f"tmux {' '.join(args)}: {r.stderr.strip()}")
+    return r.stdout.rstrip("\n")
+
+
+def running():
+    return subprocess.run(["tmux", "-L", SOCKET, "has-session", "-t", MAIN],
+                          capture_output=True).returncode == 0
+
+
+def server_up():
+    return subprocess.run(["tmux", "-L", SOCKET, "list-sessions"], capture_output=True).returncode == 0
+
+
+def fmt_rows(cmd, fields, *args):
+    """run a tmux list-* command, return a list of dicts"""
+    sep = "\x1f"
+    out = tmux(cmd, *args, "-F", sep.join("#{%s}" % f for f in fields))
+    return [dict(zip(fields, l.split(sep))) for l in out.splitlines() if l]
+
+
+def windows():
+    return fmt_rows("list-windows", ["window_id", "window_index", "window_name", "@deck_id", "@state",
+                                     "@title", "pane_current_path"], "-t", MAIN)
+
+
+def panes(target=None):
+    args = ["-t", target] if target else ["-s", "-t", MAIN]
+    return fmt_rows("list-panes", ["pane_id", "pane_index", "pane_pid", "pane_title", "window_id",
+                                   "@deck_id", "pane_current_path", "pane_dead"], *args)
+
+
+def window_of(tab):
+    for w in windows():
+        if w["@deck_id"] == tab:
+            return w["window_id"]
+    return None
+
+
+def pane_by_role(tab, role):
+    """role: agent / viewer / shell (stored as the pane option @role)"""
+    wid = window_of(tab)
+    if not wid:
+        return None
+    for p in fmt_rows("list-panes", ["pane_id", "@role"], "-t", wid):
+        if p["@role"] == role:
+            return p["pane_id"]
+    return None
+
+
+def current_tab():
+    """the tab this process runs in (env first, then the tmux pane)"""
+    if os.environ.get("DECK_TAB"):
+        return os.environ["DECK_TAB"]
+    pane = os.environ.get("TMUX_PANE")
+    if pane and "/deck," in os.environ.get("TMUX", ""):
+        return tmux("display", "-p", "-t", pane, "#{@deck_id}") or None
+    return None
+
+
+# --- tabs ---------------------------------------------------------------------
+
+def registry():
+    return load(os.path.join(STATE, "tabs.json"), {})
+
+
+def save_registry(reg):
+    save(os.path.join(STATE, "tabs.json"), reg)
+
+
+class registry_lock:
+    """with registry_lock() as reg: ... (read-modify-write under a file lock)"""
+    def __enter__(self):
+        import fcntl
+        os.makedirs(STATE, exist_ok=True)
+        self.f = open(os.path.join(STATE, "tabs.lock"), "w")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        self.reg = registry()
+        return self.reg
+
+    def __exit__(self, *exc):
+        if exc[0] is None:
+            save_registry(self.reg)
+        self.f.close()
+
+
+def tab_dir(tab):
+    return os.path.join(STATE, "tabs", tab)
+
+
+def new_id():
+    return secrets.token_hex(3)
+
+
+PROMPT = ("You run inside an Agent Deck tab (DECK_TAB is set). Next to this conversation the user sees a "
+          "context pane: put files, images, 3D models and notes there with `deck show FILE` / `deck note TEXT`, "
+          "and run commands visibly in the tab's shell pane with `deck term CMD` (see the deck skill).")
+
+
+def agent_cmd(resume=None, extra=None):
+    cmd = "claude" + (f" --resume {shlex.quote(resume)}" if resume else "")
+    cmd += " --append-system-prompt " + shlex.quote(PROMPT)
+    if extra:
+        cmd += " " + " ".join(shlex.quote(a) for a in extra)
+    return cmd
+
+
+def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, extra=None):
+    """create a tab: agent pane (claude) | viewer over a scratch shell"""
+    cwd = os.path.abspath(os.path.expanduser(cwd))
+    tab = tab or new_id()
+    os.makedirs(os.path.join(tab_dir(tab), "out"), exist_ok=True)
+    env = ["-e", f"DECK_TAB={tab}", "-e", f"DECK_HOME={HOME}"]
+    # the agent pane: claude, then a shell when it exits (the tab stays)
+    agent = f"{DECK} pane-agent {shlex.quote(agent_cmd(resume, extra))}"
+    name = (title or os.path.basename(cwd))[:24]
+    wid = tmux("new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"{MAIN}:",
+               "-n", name, "-c", cwd, *env, agent, check=True)
+    tmux("set", "-w", "-t", wid, "@deck_id", tab)
+    tmux("set", "-w", "-t", wid, "@title", title or os.path.basename(cwd))
+    tmux("set", "-w", "-t", wid, "@state", "starting")
+    agent_pane = tmux("display", "-p", "-t", wid, "#{pane_id}")
+    tmux("set", "-p", "-t", agent_pane, "@role", "agent")
+    tmux("select-pane", "-t", agent_pane, "-T", "agent")
+    viewer = tmux("split-window", "-h", "-d", "-P", "-F", "#{pane_id}", "-l", "38%", "-t", agent_pane,
+                  "-c", cwd, *env, f"{DECK} viewer", check=True)
+    tmux("set", "-p", "-t", viewer, "@role", "viewer")
+    tmux("select-pane", "-t", viewer, "-T", "context")
+    shell = tmux("split-window", "-v", "-d", "-P", "-F", "#{pane_id}", "-l", "30%", "-t", viewer,
+                 "-c", cwd, *env, "fish", check=True)
+    tmux("set", "-p", "-t", shell, "@role", "shell")
+    tmux("select-pane", "-t", shell, "-T", "shell")
+    tmux("select-pane", "-t", agent_pane)
+    with registry_lock() as reg:
+        reg[tab] = {"cwd": cwd, "session": resume, "title": title, "case": case, "opened": now(),
+                    "server": tmux("display", "-p", "#{pid}")}
+    if select:
+        tmux("select-window", "-t", wid)
+    return tab
+
+
+def ensure_main():
+    """the main session with its home tab (window 0)"""
+    if running():
+        return
+    if not server_up():
+        # normally systemd starts the server; fall back to a plain one
+        subprocess.run(["systemctl", "--user", "start", "deck.service"], capture_output=True)
+        for _ in range(20):
+            if server_up():
+                break
+            time.sleep(0.1)
+    tmux("new-session", "-d", "-s", MAIN, "-n", "home", "-c", HOME, "-e", f"DECK_HOME={HOME}",
+         f"{DECK} home", check=True)
+    tmux("set", "-w", "-t", f"{MAIN}:0", "@deck_id", "home")
+    tmux("set", "-w", "-t", f"{MAIN}:0", "@title", "home")

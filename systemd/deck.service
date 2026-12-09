@@ -1,0 +1,16 @@
+[Unit]
+Description=Agent Deck tmux server (Claude Code sessions)
+
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+Environment=DECK_HOME=%h/claude
+WorkingDirectory=%h/claude
+ExecStart=/usr/bin/tmux -L deck -f %h/claude/agentdeck/conf/tmux.conf -D
+ExecStop=/usr/bin/tmux -L deck kill-server
+Restart=on-failure
+# keep the agents alive while the desktop restarts; stop them only with the user session
+KillMode=control-group
+
+[Install]
+WantedBy=default.target
