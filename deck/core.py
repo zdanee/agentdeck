@@ -69,7 +69,7 @@ def fmt_rows(cmd, fields, *args):
 
 def windows():
     return fmt_rows("list-windows", ["window_id", "window_index", "window_name", "@deck_id", "@state",
-                                     "@title", "pane_current_path"], "-t", MAIN)
+                                     "@title", "@restart", "pane_current_path"], "-t", MAIN)
 
 
 def panes(target=None):

@@ -32,6 +32,7 @@ function renderTabs() {
     d.className = `tab ${t.state} ${t.wid === active ? "active" : ""}`;
     d.innerHTML = `<span class="dot">${home ? "⌂" : DOT[t.state] || "?"}</span>
       <div class="meta"><div class="t">${esc(home ? "home" : t.title)}</div><div class="c">${esc(home ? "projects & sessions" : short(t.cwd))}</div></div>
+      ${t.restart ? `<span class="rs" title="access changed: restart the agent to apply">↻</span>` : ""}
       ${t.count ? `<span class="n" title="context items">${t.count}</span>` : ""}
       ${home ? "" : `<button class="icon x" title="close this tab (the agent stops)">✕</button>`}`;
     d.onclick = e => { if (!e.target.classList.contains("x")) select(t.wid); };
@@ -190,6 +191,64 @@ $("#ctx-handle").onpointerdown = e => {
     document.querySelectorAll("iframe").forEach(f => f.style.pointerEvents = "");
     localStorage.setItem("deck-ctx-w", getComputedStyle(document.documentElement).getPropertyValue("--ctx").trim());
   };
+};
+
+// ---------------------------------------------------------------- access
+const acc = $("#acc");
+async function loadAccess() {
+  const t = tabOf(active); if (!t) return;
+  const v = await (await fetch(`/api/access?tab=${t.id}`)).json();
+  const c = short(v.cwd);
+  $("#acc-title").textContent = `Access for ${c.length > 60 ? c.slice(0, 28) + "…" + c.slice(-30) : c}`;
+  $("#acc-title").title = v.cwd;
+  $("#acc-block").checked = v.block_outside;
+  const tb = $("#acc-table tbody"); tb.innerHTML = "";
+  for (const p of v.places) {
+    const tr = document.createElement("tr");
+    const rel = p.path === v.cwd ? ". (the project)" : p.path.startsWith(v.cwd + "/") ? "." + p.path.slice(v.cwd.length) : short(p.path);
+    tr.innerHTML = `<td>${esc(p.everything ? "(everywhere)" : rel)}${p.exists ? "" : ' <span class="dim">(missing)</span>'}</td>
+      <td class="${p.blocked ? "blocked" : ""}">${esc(p.text)}</td><td class="dim">${esc(p.scope_label)}</td>
+      <td>${p.scope === "implicit" ? "" : '<button class="icon" title="revoke">✕</button>'}</td>`;
+    const x = tr.querySelector("button");
+    if (x) x.onclick = async () => {
+      if (!confirm(`Remove ${short(p.path)} (${p.text}) from ${p.scope_label}?`)) return;
+      accPost({ op: "revoke", path: p.path, scope: p.scope });
+    };
+    tb.appendChild(tr);
+  }
+  const lv = $("#acc-level"), sc = $("#acc-scope");
+  if (!lv.options.length) {
+    const SHORT = { workdir: "working folder", read: "read only", edit: "read + edit (no prompts)", block: "blocked" };
+    lv.innerHTML = v.levels.map(l => `<option value="${l.key}" title="${esc(l.label)}">${esc(SHORT[l.key] || l.label)}</option>`).join("");
+    sc.innerHTML = v.scopes.map(s => `<option value="${s.key}">${esc(s.label)}</option>`).join("");
+    sc.value = "local";
+  }
+  const rb = $("#acc-restart");
+  rb.hidden = t.id === "home";
+  rb.classList.toggle("need", v.restart);
+  rb.textContent = v.restart ? "↻ Restart agent to apply" : "Restart agent";
+}
+async function accPost(body) {
+  const r = await post("/api/access", { tab: tabOf(active).id, ...body });
+  if (r.error) alert(r.error);
+  loadAccess(); refresh();
+}
+$("#acc-btn").onclick = () => { if (!tabOf(active)) return; acc.showModal(); loadAccess(); };
+$("#acc-x").onclick = () => acc.close();
+$("#acc-block").onchange = e => accPost({ op: "block", value: e.target.checked });
+$("#acc-grant").onclick = () => {
+  const folder = $("#acc-folder").value.trim();
+  if (!folder) return;
+  accPost({ op: "grant", folder, level: $("#acc-level").value, scope: $("#acc-scope").value });
+  $("#acc-folder").value = "";
+};
+$("#acc-folder").onkeydown = e => { if (e.key === "Enter") $("#acc-grant").click(); };
+$("#acc-restart").onclick = async () => {
+  const t = tabOf(active);
+  if (t.state === "busy" && !confirm("The agent is working. Restarting stops what it is doing. Restart anyway?")) return;
+  const r = await post("/api/restart", { tab: t.id });
+  if (r.error) alert(r.error); else acc.close();
+  refresh();
 };
 
 refresh();

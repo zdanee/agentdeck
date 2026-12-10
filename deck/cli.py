@@ -5,6 +5,7 @@
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
+  deck access [TAB]         who may read/edit what, for a tab (interactive; [access] on the bar)
   deck web [--open]         the web interface (prints the link with its token)
   deck stop                 stop the deck server (asks; every agent in it stops)
 
@@ -260,6 +261,12 @@ def main():
     elif c == "daemon":
         from . import daemon
         daemon.main()
+    elif c == "access":
+        # interactive only: the popup / a terminal (granting has no plain CLI on purpose)
+        if not sys.stdin.isatty():
+            die("deck access is interactive (the [access] button, or the web page)")
+        from . import access_tui
+        access_tui.main(rest[0] if rest else None)
     elif c == "web":
         cmd_web(rest)
     elif c == "web-attach":

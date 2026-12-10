@@ -54,7 +54,8 @@ def state():
             tabs.append({"id": tab, "wid": w["window_id"], "index": int(w["window_index"]),
                          "title": w["@title"] or w["window_name"], "state": w["@state"] or "none",
                          "cwd": r.get("cwd", w["pane_current_path"]), "session": r.get("session"),
-                         "count": len(outputs.items(tab)) if tab != "home" else 0})
+                         "count": len(outputs.items(tab)) if tab != "home" else 0,
+                         "restart": w["@restart"] == "1"})
     return {"tabs": tabs, "home": core.HOME, "running": core.running()}
 
 
@@ -248,6 +249,14 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/sessions":
             cwd = q.get("cwd", [core.HOME])[0]
             return self.json(claude.past_sessions(cwd) if os.path.isdir(cwd) else [])
+        if p == "/api/access":
+            from . import access
+            tab = q.get("tab", [""])[0]
+            cwd = core.registry().get(tab, {}).get("cwd") or core.HOME
+            v = access.view(cwd)
+            wid = core.window_of(tab) if tab not in ("", "home") else None
+            v["restart"] = bool(wid and core.tmux("display", "-p", "-t", wid, "#{@restart}") == "1")
+            return self.json(v)
         if p == "/api/items":
             tab = q.get("tab", [""])[0]
             return self.json(outputs.items(tab) if re.fullmatch(r"[0-9a-f]{6}", tab) else [])
@@ -294,6 +303,36 @@ class H(BaseHTTPRequestHandler):
                 return self.json({"error": "cannot close that"}, 400)
             from .cli import cmd_close
             cmd_close([wid])
+            return self.json({"ok": True})
+        if p == "/api/access":
+            from . import access
+            tab = body.get("tab", "")
+            cwd = core.registry().get(tab, {}).get("cwd") or core.HOME
+            op = body.get("op")
+            try:
+                if op == "grant":
+                    folder = os.path.expanduser(body.get("folder", ""))
+                    if not os.path.isabs(folder):
+                        return self.json({"error": "enter a full folder path"}, 400)
+                    access.grant(cwd, folder, body.get("level"), body.get("scope", "local"))
+                elif op == "revoke":
+                    access.revoke(cwd, body.get("path"), body.get("scope"))
+                elif op == "block":
+                    access.set_block(cwd, bool(body.get("value")))
+                else:
+                    return self.json({"error": "unknown op"}, 400)
+            except (ValueError, OSError) as e:
+                return self.json({"error": str(e)}, 400)
+            return self.json({"ok": True})
+        if p == "/api/restart":
+            from . import access
+            tab = body.get("tab", "")
+            if not re.fullmatch(r"[0-9a-f]{6}", tab):
+                return self.json({"error": "no such tab"}, 400)
+            try:
+                access.restart_agent(tab)
+            except (ValueError, RuntimeError) as e:
+                return self.json({"error": str(e)}, 400)
             return self.json({"ok": True})
         if p == "/api/open":
             it, path = self.item(body.get("tab"), str(body.get("n")))

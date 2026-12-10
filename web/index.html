@@ -41,6 +41,7 @@
   <header>
     <span id="ctx-title">Context</span>
     <span class="spacer"></span>
+    <button id="acc-btn" class="icon" title="access: which folders this tab's agent may read / edit">🔒</button>
     <button id="ctx-open" class="icon" title="open on the desktop (3D: f3d window)">⤢</button>
     <button id="ctx-del" class="icon" title="delete this item">✕</button>
     <button id="fold-ctx" class="icon" title="fold the context panel">▶</button>
@@ -50,6 +51,19 @@
     <code>deck note TEXT</code>: notes, code, images, 3D models.</div></div>
 </section>
 <div id="ctx-mini" title="show the context panel">◀<span id="ctx-count"></span></div>
+
+<dialog id="acc">
+  <header><b id="acc-title">Access</b><span class="spacer"></span><button class="icon" id="acc-x">✕</button></header>
+  <label class="chk"><input type="checkbox" id="acc-block"> Block reads outside these places</label>
+  <table id="acc-table"><thead><tr><th>Place</th><th>Access</th><th>Saved in</th><th></th></tr></thead><tbody></tbody></table>
+  <fieldset><legend>Grant access</legend>
+    <input id="acc-folder" placeholder="/full/path or ~/folder">
+    <select id="acc-level"></select><select id="acc-scope"></select>
+    <button id="acc-grant" class="primary">Grant</button>
+  </fieldset>
+  <footer><span id="acc-note">Changes apply when the agent starts; restarting resumes its session.</span>
+    <span class="spacer"></span><button id="acc-restart">Restart agent</button></footer>
+</dialog>
 
 <script type="module" src="/static/app.js"></script>
 </body>

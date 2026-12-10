@@ -18,7 +18,13 @@ f3d snapshot). Both side panels fold; the context panel resizes. Localhost only,
 a private unix socket behind the server, agent content served under a CSP sandbox. The web service
 (deck-web.service) only runs when started.
 
-Keys: F1 home, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
+Access (via ~/claude/claude-access/access.py, the Claude-control app's model): [access] on the bar,
+F2, or 🔒 on the web context panel. Lists what the tab's agent may read/edit (project folder, working
+folders, read/edit rules, blocked places, "block reads outside"), grants and revokes per scope (all
+projects / this project shared / this project local). Changes mark affected tabs ↻ until "Restart agent"
+respawns claude with the session resumed. No plain CLI for granting, on purpose.
+
+Keys: F1 home, F2 access, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
 
 Tests: `test/cdp.py URL --eval JS --shot FILE` (headless Brave over CDP).
