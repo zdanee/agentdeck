@@ -55,7 +55,8 @@ def state():
                          "title": w["@title"] or w["window_name"], "state": w["@state"] or "none",
                          "cwd": r.get("cwd", w["pane_current_path"]), "session": r.get("session"),
                          "count": len(outputs.items(tab)) if tab != "home" else 0,
-                         "restart": w["@restart"] == "1", "case": w["@case"], "popped": w["popped"]})
+                         "restart": w["@restart"] == "1", "case": w["@case"], "popped": w["popped"],
+                         "color": w["@color"] if re.fullmatch(r"#[0-9a-fA-F]{6}", w["@color"] or "") else ""})
     return {"tabs": tabs, "home": core.HOME, "running": core.running()}
 
 
@@ -274,6 +275,10 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/overview":
             from . import overview
             return self.json(overview.snapshot())
+        if p == "/api/notifications":
+            from . import notify
+            return self.json({"open": notify.pending(),
+                              "on_the_way": len([n for n in notify.items("answered") if not n["delivered"]])})
         if p == "/api/usage":
             from . import usage
             return self.json(usage.report())
@@ -385,6 +390,19 @@ class H(BaseHTTPRequestHandler):
                     overview.answer(tab, str(body.get("key", "")))
                 else:
                     overview.prompt(tab, str(body.get("text", ""))[:20000])
+            except ValueError as e:
+                return self.json({"error": str(e)}, 409)
+            return self.json({"ok": True})
+        if p == "/api/notify":
+            from . import notify
+            nid = str(body.get("id", ""))
+            if not re.fullmatch(r"[0-9a-f]{8}", nid):
+                return self.json({"error": "no such question"}, 400)
+            try:
+                if body.get("action") == "dismiss":
+                    notify.dismiss(nid)
+                else:
+                    notify.answer(nid, str(body.get("text", "")))
             except ValueError as e:
                 return self.json({"error": str(e)}, 409)
             return self.json({"ok": True})

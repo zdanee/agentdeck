@@ -71,7 +71,7 @@ def windows():
     """every deck window once, wherever it is: in main, or popped out into its own session
     (session = "main" or "pop-<tab>"); main's windows first, in tab order"""
     rows = fmt_rows("list-windows", ["window_id", "window_index", "window_name", "@deck_id", "@state",
-                                     "@title", "@restart", "@case", "pane_current_path", "session_name"], "-a")
+                                     "@title", "@restart", "@case", "pane_current_path", "session_name", "@color"], "-a")
     seen, out = set(), []
     for r in sorted(rows, key=lambda r: (r["session_name"] != MAIN, not r["session_name"].startswith("pop-"),
                                          int(r["window_index"] or 0))):
@@ -153,7 +153,9 @@ def new_id():
 
 PROMPT = ("You run inside an Agent Deck tab (DECK_TAB is set). Next to this conversation the user sees a "
           "context pane: put files, images, 3D models and notes there with `deck show FILE` / `deck note TEXT`, "
-          "and run commands visibly in the tab's shell pane with `deck term CMD`. Work is tracked in cases "
+          "and run commands visibly in the tab's shell pane with `deck term CMD`. A question that can wait (the user "
+          "may be in another tab) goes to the notification center with `deck ask \"QUESTION\" -o OPTION ...`; the answer "
+          "comes back later as a message starting with [deck]. Work is tracked in cases "
           "(`deck case`): log decisions and findings there (see the deck skill).")
 
 
@@ -176,6 +178,35 @@ def agent_cmd(resume=None, extra=None):
     return cmd
 
 
+# --- tab accent colours (amber stays reserved for "waiting for you") ---------------
+PALETTE = ["#e06c75", "#c678dd", "#61afef", "#56b6c2", "#98c379", "#ff79c6", "#8be9fd", "#bd93f9",
+           "#50fa7b", "#f78c6c", "#82aaff", "#c3e88d", "#ff5370", "#a0d8b3", "#f07178", "#7fdbca"]
+
+
+def _hue(c):
+    import colorsys
+    return colorsys.rgb_to_hsv(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)))[0]
+
+
+def pick_color(exclude=()):
+    """a random palette colour whose hue is far from the tabs' colours already in use"""
+    import random
+    used = set(exclude) | ({r["@color"] for r in fmt_rows("list-windows", ["@color"], "-a")} - {""}
+                           if running() else set())
+    free = [c for c in PALETTE if c not in used] or PALETTE
+    if not used:
+        return random.choice(free)
+    dist = lambda c: min(min(abs(_hue(c) - _hue(u)), 1 - abs(_hue(c) - _hue(u))) for u in used)
+    best = sorted(free, key=dist, reverse=True)[:3]
+    return random.choice(best)
+
+
+def apply_color(wid, color):
+    """the tab's accent: its bar entry, its pane borders (and the web and overview read @color)"""
+    tmux("set", "-w", "-t", wid, "@color", color)
+    tmux("set", "-w", "-t", wid, "pane-active-border-style", f"fg={color}")
+
+
 def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, extra=None):
     """create a tab: agent pane (claude) | viewer over a scratch shell"""
     cwd = os.path.abspath(os.path.expanduser(cwd))
@@ -192,6 +223,8 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     tmux("set", "-w", "-t", wid, "@deck_id", tab)
     tmux("set", "-w", "-t", wid, "@title", title or os.path.basename(cwd))
     tmux("set", "-w", "-t", wid, "@state", "starting")
+    color = registry().get(tab, {}).get("color") or pick_color()
+    apply_color(wid, color)
     if case:
         from . import cases
         cp, cid = cases.parse_ref(case)
@@ -211,7 +244,7 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     tmux("select-pane", "-t", shell, "-T", "shell")
     tmux("select-pane", "-t", agent_pane)
     with registry_lock() as reg:
-        reg[tab] = {"cwd": cwd, "session": resume, "title": title, "case": case, "opened": now(),
+        reg[tab] = {"cwd": cwd, "session": resume, "title": title, "case": case, "opened": now(), "color": color,
                     "server": tmux("display", "-p", "#{pid}")}
     if select:
         tmux("select-window", "-t", wid)

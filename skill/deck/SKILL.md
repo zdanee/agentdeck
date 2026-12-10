@@ -15,6 +15,8 @@ The user sees the context pane all the time, so use it instead of pasting big ou
 | `deck note "markdown"` or `... \| deck note -` | a note: a plan, a summary, a checklist, a table |
 | `deck term CMD` | the command runs in the shell pane, where the user watches (and can take over); you do not get its output back, so use your own Bash tool when you need the result |
 
+| `deck ask "QUESTION" [-o OPTION]...` | a question in the user's notification center (home tab, web, desktop notification) - for decisions that can wait while you do other work, or when you end a long run; the answer arrives later as a message starting with `[deck] You asked: ...`. In the chat, just ask as usual |
+
 Several `deck show` calls build a history; the newest is shown, older ones stay one click away.
 Files are copied (big ones linked), so later changes to the original do not change what was shown:
 show the file again after a new render.

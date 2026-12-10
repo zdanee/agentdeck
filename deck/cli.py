@@ -5,6 +5,8 @@
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
+  deck ask "QUESTION" [-o OPT]...   (agents) leave a question in the notification center
+  deck notifications        the latest questions and answers
   deck autopilot on|off|log [TAB]   an overseer approves routine steps, asks you for the rest
   deck pop [TAB] / back [TAB]   a tab in its own terminal window (gone from the main bar) / back
   deck overview             all tabs at a glance; answer waiting ones (F4, [▦] on the bar)
@@ -402,6 +404,26 @@ def main():
     elif c == "daemon":
         from . import daemon
         daemon.main()
+    elif c == "ask":
+        # an agent leaves a question for the user in the notification center
+        from . import notify
+        tab = os.environ.get("DECK_TAB") or core.current_tab()
+        q, opts, i = [], [], 0
+        while i < len(rest):
+            if rest[i] in ("-o", "--option") and i + 1 < len(rest):
+                opts.append(rest[i + 1]); i += 2
+            else:
+                q.append(rest[i]); i += 1
+        if not q or not tab or tab == "home":
+            die('deck ask "QUESTION" [-o OPTION]...   (from inside a deck tab)')
+        notify.ask(tab, " ".join(q), opts)
+        print("asked. The user's answer will arrive later as a message starting with [deck]; "
+              "carry on with what does not depend on it, or end your turn.")
+    elif c == "notifications":
+        from . import notify
+        for n in notify.items()[:20]:
+            print(f"{time.strftime('%m-%d %H:%M', time.localtime(n['time']))}  {n['status']:9} {n['title'][:24]:24}  {n['question'][:60]}"
+                  + (f"  -> {n['answer'][:40]}" if n.get("answer") else ""))
     elif c == "autopilot":
         # interactive only, like access: an agent must not switch on its own overseer
         if not sys.stdin.isatty():

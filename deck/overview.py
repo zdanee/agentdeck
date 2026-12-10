@@ -47,6 +47,21 @@ def question(lines):
     return {"title": title, "text": "\n".join(t for t in text[1:]).strip(), "options": opts, "hint": hint}
 
 
+def trust_question(lines):
+    """Claude Code's first-run "do you trust this folder?" dialog (no numbers, a ❯ cursor)"""
+    last = lines[-25:]
+    txt = "\n".join(last)
+    if "Yes, I trust this folder" not in txt or "No, exit" not in txt:
+        return None
+    folder = ""
+    for i, l in enumerate(last):
+        if "Accessing workspace" in l and i + 1 < len(last):
+            folder = last[i + 1].strip()
+    return {"title": "Trust this folder?", "kind": "trust",
+            "text": f"{folder}\nClaude Code asks once per new folder before it works there.",
+            "options": [{"n": 1, "label": "Yes, I trust this folder"}, {"n": 2, "label": "No, exit"}], "hint": None}
+
+
 def tail(lines, n=6):
     """the last meaningful lines of the conversation (above the input box)"""
     cut = len(lines)
@@ -73,11 +88,11 @@ def snapshot():
         pane = core.pane_by_role(tab, "agent")
         lines = capture(pane) if pane else []
         st = w["@state"] or "none"
-        q = question(lines) if st == "waiting" else None
+        q = (question(lines) or trust_question(lines)) if st == "waiting" else None
         from . import autopilot
         ap = core.tmux("display", "-p", "-t", w["window_id"], "#{@autopilot}") == "1"
         last = [e for e in autopilot.history(tab, 20) if e.get("decision")][-1:] if ap else []
-        out.append({"id": tab, "wid": w["window_id"], "title": w["@title"], "state": st,
+        out.append({"id": tab, "wid": w["window_id"], "title": w["@title"], "state": st, "color": w["@color"],
                     "autopilot": ap, "autopilot_last": last[0] if last else None,
                     "cwd": reg.get(tab, {}).get("cwd", w["pane_current_path"]), "case": w["@case"],
                     "question": q, "tail": tail(lines, 4)})
@@ -96,9 +111,17 @@ def answer(tab, key):
     if key == "esc":
         core.tmux("send-keys", "-t", pane, "Escape")
         return
-    q = question(capture(pane))
+    lines = capture(pane)
+    q = question(lines) or trust_question(lines)
     if not q or not any(str(o["n"]) == str(key) for o in q["options"]):
         raise ValueError("the question changed; look again")
+    if q.get("kind") == "trust":     # move the ❯ cursor to the chosen line, then Enter
+        on_yes = any(re.match(r"^\s*❯\s*Yes, I trust", l) for l in lines[-25:])
+        want_yes = str(key) == "1"
+        if on_yes != want_yes:
+            core.tmux("send-keys", "-t", pane, "Down" if want_yes else "Up")
+        core.tmux("send-keys", "-t", pane, "Enter")
+        return
     core.tmux("send-keys", "-t", pane, "-l", str(int(key)))
 
 

@@ -65,6 +65,25 @@ Autopilot (roadmap E): ✈ on an overview card, `a` in the overview popup, or `d
 Log: ~/claude/.deck/tabs/<id>/autopilot.jsonl; escalations and judge approvals also go to the case.
 Tabs started before this need "Restart agent" (or a new tab) to load the hook.
 
+Home desk: projects, sessions, open tabs and the notification center are small windows. Drag a
+top border to move one; drag a right/bottom border or ◢ to resize. The arrangement is stored as
+fractions of the screen in ~/claude/.deck/home-layout.json, so it follows other display sizes. You
+can save, load and delete named arrangements on the bar. Tile (t) arranges for the screen's shape
+(wide / medium / tall).
+
+Notification center: agents leave questions with `deck ask "Q" -o A -o B` (non-blocking). The
+center also shows tabs stuck at a permission prompt or at Claude's "trust this folder?" dialog
+(the daemon now counts that as waiting). Answer with an option or free text, dismiss, or ↗ jump.
+Answers are typed into the agent as "[deck] You asked: ... - the user answered: ..." once it is
+idle. Questions from closed tabs drop out. The same questions appear on top of the web overview;
+▦ on the bar counts them too.
+
+Tab colours: every tab gets an accent (@color; hue far from the tabs already open, kept in the
+registry for restores). It is used on the bar, the active pane border, the overview lists and
+the web tab rows and cards.
+
+Overview: Esc / q / ✕ close; x sends Esc to the selected agent's prompt.
+
 Keys: F1 home, F2 access, F3 case, F4 overview, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
 

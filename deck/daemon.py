@@ -38,6 +38,10 @@ def _tick(prev, live, spid, reg):
         if st == "none" and w["@state"] == "starting" and tab in prev.get("_young", {}) \
                 and time.time() - prev["_young"][tab] < 20:
             st = "starting"
+        if st in ("none", "starting") and p:
+            from . import overview
+            if overview.trust_question(overview.capture(core.pane_by_role(tab, "agent") or "", 30)):
+                st = "waiting"       # the folder trust dialog: also a question for the user
         states[tab] = st
         if st != w["@state"]:
             core.tmux("set", "-w", "-t", w["window_id"], "@state", st)
@@ -66,7 +70,17 @@ def _tick(prev, live, spid, reg):
     for tab, r in reg.items():
         if r.get("server") == spid and tab not in seen and not r.get("closed"):
             r["closed"] = core.now(); changed = True
-    n_wait = sum(1 for st in states.values() if st == "waiting")
+    # tabs from before accent colours get one (kept in the registry for restores)
+    for w in core.windows():
+        if w["@deck_id"] not in ("", "home") and not w["@color"]:
+            c = reg.get(w["@deck_id"], {}).get("color") or core.pick_color()
+            core.apply_color(w["window_id"], c)
+            if w["@deck_id"] in reg:
+                reg[w["@deck_id"]]["color"] = c; changed = True
+    # answers given in the notification center reach their agent once it is idle
+    from . import notify
+    notify.deliver(states)
+    n_wait = sum(1 for st in states.values() if st == "waiting") + len(notify.pending())
     if str(n_wait) != prev.get("_nwait"):
         core.tmux("set", "-g", "@waiting", str(n_wait))
     young = prev.get("_young", {})

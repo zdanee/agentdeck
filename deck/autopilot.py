@@ -39,7 +39,7 @@ SAFE_BASH = [
     r"^\s*(python3?|node|deno|bun)\s+-c\s", r"^\s*(pytest|python3?\s+-m\s+(pytest|unittest|py_compile))\b",
     r"^\s*(npm|pnpm|yarn)\s+(test|run\s+(test|build|lint|check|typecheck))\b", r"^\s*(make|ninja|cmake\s+--build)\b",
     r"^\s*cargo\s+(build|test|check|clippy|fmt)\b", r"^\s*go\s+(build|test|vet)\b", r"^\s*(tsc|eslint|ruff|mypy|black\s+--check)\b",
-    r"^\s*deck\s+(show|note|term|case|usage|ls)\b", r"^\s*(jq|sort|uniq|cut|tr|sed\s+-n|awk)\b",
+    r"^\s*deck\s+(show|note|term|case|usage|ls|ask)\b", r"^\s*(jq|sort|uniq|cut|tr|sed\s+-n|awk)\b",
 ]
 READ_TOOLS = {"Read", "Grep", "Glob", "LS", "NotebookRead", "TodoWrite", "WebSearch", "TaskList", "TaskGet"}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}

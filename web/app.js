@@ -35,6 +35,7 @@ function renderTabs() {
     const home = t.id === "home";
     const d = document.createElement("div");
     d.className = `tab ${t.state} ${t.wid === active ? "active" : ""}`;
+    if (t.color) d.style.setProperty("--accent", t.color);
     d.innerHTML = `<span class="dot">${home ? "⌂" : DOT[t.state] || "?"}</span>
       <div class="meta"><div class="t">${esc(home ? "home" : t.title)}</div><div class="c">${esc(home ? "projects & sessions" : short(t.cwd))}</div>${t.case ? `<div class="cs">📁 ${esc(t.case)}</div>` : ""}</div>
       ${t.restart ? `<span class="rs" title="access changed: restart the agent to apply">↻</span>` : ""}
@@ -67,7 +68,7 @@ function renderTabs() {
   const waiting = waitingCount();
   document.title = (waiting ? `(${waiting}) ` : "") + "Agent Deck";
   $("#ov-entry").classList.toggle("attn", waiting > 0);
-  $("#ov-sub").textContent = waiting ? `${waiting} waiting for you` : "all sessions at a glance";
+  $("#ov-sub").textContent = waiting ? `${waiting} waiting for you` : "all sessions & questions";
 }
 
 function select(wid) {
@@ -136,7 +137,9 @@ $("#new-go").onclick = async () => {
 
 // ---------------------------------------------------------------- context
 const tabOf = wid => tabs.find(t => t.wid === wid);
-const waitingCount = () => tabs.filter(t => t.state === "waiting").length;
+let noteCount = 0;
+const waitingCount = () => tabs.filter(t => t.state === "waiting").length + noteCount;
+setInterval(async () => { try { noteCount = (await (await fetch("/api/notifications")).json()).open.length; } catch {} }, 4000);
 async function loadItems() {
   const t = tabOf(active);
   if (!t || t.id === "home") { items = []; renderItems(); return; }
@@ -370,13 +373,41 @@ loadUsage(); setInterval(loadUsage, 30000);
 // ---------------------------------------------------------------- overview
 $("#ov-entry").onclick = () => select("overview");
 const cards = new Map();
+async function loadNotes() {
+  let d; try { d = await (await fetch("/api/notifications")).json(); } catch { return; }
+  let box = $("#notes");
+  if (!box) { box = document.createElement("div"); box.id = "notes"; $("#overview").prepend(box); }
+  const key = JSON.stringify(d.open.map(n => n.id)) + d.on_the_way;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const colors = Object.fromEntries(tabs.map(t => [t.id, t]));
+  box.innerHTML = d.open.length || d.on_the_way ? `<div class="nh">Questions for you${d.on_the_way ? ` <span>· ${d.on_the_way} answer(s) on the way</span>` : ""}</div>` : "";
+  for (const n of d.open) {
+    const t = colors[n.tab] || {};
+    const el = document.createElement("div"); el.className = "note";
+    if (t.color) el.style.setProperty("--accent", t.color);
+    el.innerHTML = `<div class="hd"><b>${esc(n.title)}</b> asks <span class="ago">${new Date(n.time * 1000).toLocaleTimeString()}</span></div>
+      <pre>${esc(n.question)}</pre><div class="opts">${n.options.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join("")}</div>
+      <div class="send"><textarea placeholder="your answer (Ctrl+Enter); it reaches the agent when it is idle"></textarea><button class="go">Send</button>
+      ${t.wid ? `<button class="jump" title="open the tab">↗</button>` : ""}<button class="dis" title="dismiss">✕</button></div>`;
+    const act = async body => { const r = await post("/api/notify", { id: n.id, ...body }); if (r.error) alert(r.error); box.dataset.key = ""; loadNotes(); };
+    el.querySelectorAll(".opts button").forEach(b => b.onclick = () => act({ text: n.options[+b.dataset.i] }));
+    const ta = el.querySelector("textarea");
+    el.querySelector(".go").onclick = () => ta.value.trim() && act({ text: ta.value });
+    ta.onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); el.querySelector(".go").click(); } };
+    el.querySelector(".dis").onclick = () => act({ action: "dismiss" });
+    const j = el.querySelector(".jump"); if (j) j.onclick = () => select(t.wid);
+    box.appendChild(el);
+  }
+}
 async function loadOverview() {
   if (active !== "overview") return;
+  loadNotes();
   let list; try { list = await (await fetch("/api/overview")).json(); } catch { return; }
   const box = $("#overview");
   for (const [id, el] of cards) if (!list.find(c => c.id === id)) { el.remove(); cards.delete(id); }
-  if (!list.length) box.innerHTML = `<div style="color:var(--dim)">No sessions open. Start one with + New session.</div>`;
-  else box.querySelectorAll(":scope > div:not(.card)").forEach(e => e.remove());
+  box.querySelectorAll(":scope > .empty").forEach(e => e.remove());
+  if (!list.length) box.insertAdjacentHTML("beforeend", `<div class="empty" style="color:var(--dim)">No sessions open. Start one with + New session.</div>`);
   for (const c of list) {
     let el = cards.get(c.id);
     if (!el) {
@@ -402,6 +433,7 @@ async function loadOverview() {
       box.appendChild(el); cards.set(c.id, el);
     }
     el.className = `card ${c.state}${c.autopilot ? " auto" : ""}`;
+    if (/^#[0-9a-f]{6}$/i.test(c.color || "")) el.style.setProperty("--accent", c.color);
     const al = c.autopilot_last;
     el.querySelector(".apl").textContent = c.autopilot ? (al ? `✈ ${al.decision === "allow" ? "approved" : al.decision === "ask" ? "asked you" : "left to auto mode"}: ${al.what} — ${al.reason}` : "✈ autopilot on") : "";
     box.appendChild(el);   // keep the server's order: waiting first

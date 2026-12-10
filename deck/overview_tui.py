@@ -4,7 +4,7 @@ Esc to cancel the prompt, or type a message below and press Enter. o opens the t
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import Input, Label, ListItem, ListView, Static
+from textual.widgets import Button, Input, Label, ListItem, ListView, Static
 from rich.text import Text
 
 from . import core, overview
@@ -20,9 +20,11 @@ class OverviewApp(App):
     #q.none { display: none; }
     #tail { height: 1fr; border: round $secondary; padding: 0 1; color: $text-muted; }
     #msg { margin: 0; }
-    #help { height: 1; color: $text-muted; padding: 0 1; }
+    #foot { height: 1; }
+    #help { width: 1fr; color: $text-muted; padding: 0 1; }
     """
-    BINDINGS = [Binding("escape", "esc", "cancel prompt / close"), Binding("o", "open", "open tab"),
+    BINDINGS = [Binding("escape", "close", "close"), Binding("q", "close", "close"),
+                Binding("x", "esc", "send Esc to the agent"), Binding("o", "open", "open tab"),
                 Binding("a", "autopilot", "autopilot on/off")]
 
     def compose(self) -> ComposeResult:
@@ -33,7 +35,10 @@ class OverviewApp(App):
                 with VerticalScroll(id="tail"):
                     yield Static(id="tailtext")
                 yield Input(placeholder="message to this agent, Enter sends", id="msg")
-        yield Label("1-9 answer · Esc cancel the prompt (twice: close) · o open the tab · a autopilot · Tab to the message box", id="help")
+        with Horizontal(id="foot"):
+            yield Label("1-9 answer · x cancel the agent's prompt (Esc to it) · o open the tab · a autopilot · "
+                        "Tab to the message box · Esc / q close", id="help")
+            yield Button("✕ close", id="close", compact=True, variant="error")
 
     def on_mount(self):
         self.theme = "textual-dark"
@@ -51,8 +56,10 @@ class OverviewApp(App):
         lv.clear()
         for c in self.cards:
             style = "bold black on dark_orange" if c["state"] == "waiting" else ("green" if c["state"] == "busy" else "")
-            lv.append(ListItem(Label(Text(f"{DOT.get(c['state'], '?')} {'✈ ' if c['autopilot'] else ''}{c['title'][:32]}",
-                                          style=style)), name=c["id"]))
+            t = Text("▌", style=c.get("color") or "white")
+            t.append(f"{DOT.get(c['state'], '?')} {'✈ ' if c['autopilot'] else ''}{c['title'][:32]}",
+                     style=style or (c.get("color") or ""))
+            lv.append(ListItem(Label(t), name=c["id"]))
         if self.cards:
             lv.index = min(idx, len(self.cards) - 1)
             self.show(self.cards[lv.index])
@@ -104,15 +111,25 @@ class OverviewApp(App):
             except ValueError as e:
                 self.notify(str(e), severity="warning")
 
-    def action_esc(self):
-        if self.loop and not (self.sel and self.sel["question"]):
-            return     # the standalone window stays open; close it with the window manager
-        if self.sel and self.sel["question"] and not self.esc_armed:
-            self.esc_armed = True
-            overview.answer(self.sel["id"], "esc")
-            self.notify("Esc sent to the agent")
+    def action_close(self):
+        if self.focused is self.query_one("#msg") and self.query_one("#msg", Input).value:
+            self.query_one("#msg", Input).value = ""     # first Esc clears a half-typed message
             return
         self.exit()
+
+    def on_button_pressed(self, ev):
+        if ev.button.id == "close":
+            self.exit()
+
+    def action_esc(self):
+        if self.focused is self.query_one("#msg"):
+            return
+        if self.sel and self.sel["question"]:
+            try:
+                overview.answer(self.sel["id"], "esc")
+                self.notify("Esc sent to the agent")
+            except ValueError as e:
+                self.notify(str(e), severity="warning")
 
     def action_autopilot(self):
         if self.focused is self.query_one("#msg") or not self.sel:
