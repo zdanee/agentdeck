@@ -51,6 +51,37 @@ def session_under(pane_pid, live=None):
             if p == pane_pid:
                 return d
             p, depth = _ppid(p), depth + 1
+    # a tab can also show a background job: `claude attach JOBID` below the pane, the session
+    # itself runs elsewhere (kind "bg", jobId)
+    job = _attached_job(pane_pid)
+    if job:
+        for d in live.values():
+            if d.get("jobId", "").startswith(job) or (d.get("jobId") and job.startswith(d["jobId"])):
+                return d
+    return None
+
+
+def _attached_job(pane_pid, depth=0):
+    """the job id of a `claude attach ID` process below pane_pid (a few levels deep)"""
+    if depth > 4:
+        return None
+    try:
+        kids = open(f"/proc/{pane_pid}/task/{pane_pid}/children").read().split()
+    except OSError:
+        return None
+    for k in kids:
+        try:
+            argv = open(f"/proc/{k}/cmdline", "rb").read().split(b"\0")
+        except OSError:
+            continue
+        a = [x.decode(errors="replace") for x in argv if x]
+        if len(a) >= 3 and os.path.basename(a[0]) in ("claude", "node") and "attach" in a:
+            i = a.index("attach")
+            if i + 1 < len(a) and re.fullmatch(r"[0-9a-f]{4,}", a[i + 1]):
+                return a[i + 1]
+        j = _attached_job(int(k), depth + 1)
+        if j:
+            return j
     return None
 
 
