@@ -7,7 +7,11 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const short = p => (p || "").replace(/^\/home\/[^/]+/, "~");
 const post = (url, body) => fetch(url, { method: "POST", headers: { "X-Deck": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
 
-let tabs = [], active = localStorage.getItem("deck-active") || null;   // window id
+const params = new URLSearchParams(location.search);
+const SOLO = params.get("solo");          // this page shows one tab (or the overview) in its own window
+let tabs = [], active = SOLO || localStorage.getItem("deck-active") || null;   // window id
+const popups = new Map();                 // window id -> browser window showing that tab on its own
+if (SOLO) document.body.classList.add("solo", ...(SOLO === "overview" ? ["solo-ov"] : []));
 let items = [], sel = null, itemsKey = "";
 const frames = new Map();   // window id -> iframe (kept alive, at most 8)
 
@@ -16,6 +20,7 @@ async function refresh() {
   let s;
   try { s = await (await fetch("/api/state")).json(); } catch { return; }
   tabs = s.tabs;
+  if (SOLO && SOLO !== "overview") document.title = (tabs.find(t => t.wid === SOLO) || {}).title || "Agent Deck";
   if (active !== "overview" && !tabs.find(t => t.wid === active)) active = (tabs.find(t => t.id !== "home") || tabs[0] || {}).wid || null;
   renderTabs();
   if (active && !frames.has(active)) showTerm(active);
@@ -34,8 +39,18 @@ function renderTabs() {
       <div class="meta"><div class="t">${esc(home ? "home" : t.title)}</div><div class="c">${esc(home ? "projects & sessions" : short(t.cwd))}</div>${t.case ? `<div class="cs">📁 ${esc(t.case)}</div>` : ""}</div>
       ${t.restart ? `<span class="rs" title="access changed: restart the agent to apply">↻</span>` : ""}
       ${t.count ? `<span class="n" title="context items">${t.count}</span>` : ""}
-      ${home ? "" : `<button class="icon x" title="close this tab (the agent stops)">✕</button>`}`;
-    d.onclick = e => { if (!e.target.classList.contains("x")) select(t.wid); };
+      ${t.popped ? `<div class="where">⧉ in a desktop window</div>` : popups.has(t.wid) ? `<div class="where">⧉ in its own browser window</div>` : ""}
+      ${home ? "" : `<span class="acts">${t.popped ? `<button class="icon back" title="bring it back from the desktop window">⇤</button>`
+        : `<button class="icon popb" title="open in its own browser window (click again to bring it back)">⧉</button><button class="icon popd" title="open in its own terminal window on the desktop">🖥</button>`}<button class="icon x" title="close this tab (the agent stops)">✕</button></span>`}`;
+    d.onclick = e => {
+      if (e.target.closest(".acts")) return;
+      if (popups.has(t.wid)) { popups.get(t.wid).focus(); return; }
+      select(t.wid);
+    };
+    const pb = d.querySelector(".popb"), pd = d.querySelector(".popd"), bk = d.querySelector(".back");
+    if (pb) pb.onclick = () => popBrowser(t);
+    if (pd) pd.onclick = async () => { const r = await post("/api/pop", { tab: t.id }); if (r.error) alert(r.error); refresh(); };
+    if (bk) bk.onclick = async () => { await post("/api/back", { tab: t.id }); refresh(); };
     const x = d.querySelector(".x");
     if (x) x.onclick = async () => {
       if (!confirm(`Close "${t.title}"?\nIts agent stops; the session can be resumed later from home.`)) return;
@@ -56,7 +71,7 @@ function renderTabs() {
 }
 
 function select(wid) {
-  active = wid; localStorage.setItem("deck-active", wid);
+  active = wid; if (!SOLO) localStorage.setItem("deck-active", wid);
   renderTabs(); showTerm(wid); sel = null; itemsKey = ""; loadItems();
 }
 
@@ -78,6 +93,19 @@ function showTerm(wid) {
   for (const [k, el] of frames) el.classList.toggle("on", k === wid);
   setTimeout(() => f.contentWindow?.focus(), 50);
 }
+
+// ---------------------------------------------------------------- pop out (browser windows)
+function popBrowser(t) {
+  if (popups.has(t.wid)) { popups.get(t.wid).close(); popups.delete(t.wid); renderTabs(); return; }
+  const w = window.open(`/?solo=${encodeURIComponent(t.wid)}`, `deck-${t.id}`, "popup,width=1300,height=820");
+  if (!w) { alert("the browser blocked the window"); return; }
+  popups.set(t.wid, w);
+  if (frames.has(t.wid)) { frames.get(t.wid).remove(); frames.delete(t.wid); }   // no duplicate terminal here
+  if (active === t.wid) select("overview");
+  renderTabs();
+}
+setInterval(() => { for (const [wid, w] of popups) if (w.closed) { popups.delete(wid); renderTabs(); } }, 1000);
+$("#ov-pop").onclick = e => { e.stopPropagation(); window.open("/?solo=overview", "deck-overview", "popup,width=1100,height=850"); };
 
 // ---------------------------------------------------------------- new session
 async function openForm() {

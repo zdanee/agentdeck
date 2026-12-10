@@ -37,6 +37,7 @@ class OverviewApp(App):
     def on_mount(self):
         self.theme = "textual-dark"
         self.cards, self.sel, self.esc_armed = [], None, False
+        self.loop = getattr(self, "loop", False)
         self.query_one("#list").border_title = "sessions"
         self.refresh_cards()
         self.set_interval(2, self.refresh_cards)
@@ -98,6 +99,8 @@ class OverviewApp(App):
                 self.notify(str(e), severity="warning")
 
     def action_esc(self):
+        if self.loop and not (self.sel and self.sel["question"]):
+            return     # the standalone window stays open; close it with the window manager
         if self.sel and self.sel["question"] and not self.esc_armed:
             self.esc_armed = True
             overview.answer(self.sel["id"], "esc")
@@ -108,8 +111,11 @@ class OverviewApp(App):
     def action_open(self):
         if self.sel:
             core.tmux("select-window", "-t", self.sel["wid"])
-            self.exit()
+            if not self.loop:
+                self.exit()
 
 
-def main():
-    OverviewApp().run(mouse=True)
+def main(loop=False):
+    app = OverviewApp()
+    app.loop = loop
+    app.run(mouse=True)

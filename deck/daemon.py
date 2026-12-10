@@ -18,8 +18,13 @@ def tick(prev):
 def _tick(prev, live, spid, reg):
     changed = False
     seen = set()
-    agents = {p["window_id"]: p for p in core.fmt_rows("list-panes", ["window_id", "pane_pid", "@role"],
-                                                       "-s", "-t", core.MAIN) if p["@role"] == "agent"}
+    agents = {p["window_id"]: p for p in core.fmt_rows("list-panes", ["window_id", "pane_pid", "@role"], "-a")
+              if p["@role"] == "agent"}
+    # a popped-out tab whose terminal window was closed goes back to main by itself
+    for sess in core.fmt_rows("list-sessions", ["session_name", "session_attached", "session_created"]):
+        if sess["session_name"].startswith("pop-") and sess["session_attached"] == "0" \
+                and time.time() - int(sess["session_created"] or 0) > 8:
+            core.push_back(sess["session_name"][4:])
     active = set(core.tmux("list-clients", "-F", "#{window_id}").split())
     states = {}
     for w in core.windows():

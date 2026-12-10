@@ -55,7 +55,7 @@ def state():
                          "title": w["@title"] or w["window_name"], "state": w["@state"] or "none",
                          "cwd": r.get("cwd", w["pane_current_path"]), "session": r.get("session"),
                          "count": len(outputs.items(tab)) if tab != "home" else 0,
-                         "restart": w["@restart"] == "1", "case": w["@case"]})
+                         "restart": w["@restart"] == "1", "case": w["@case"], "popped": w["popped"]})
     return {"tabs": tabs, "home": core.HOME, "running": core.running()}
 
 
@@ -387,6 +387,15 @@ class H(BaseHTTPRequestHandler):
                     overview.prompt(tab, str(body.get("text", ""))[:20000])
             except ValueError as e:
                 return self.json({"error": str(e)}, 409)
+            return self.json({"ok": True})
+        if p in ("/api/pop", "/api/back"):
+            tab = body.get("tab", "")
+            if not re.fullmatch(r"[0-9a-f]{6}", tab):
+                return self.json({"error": "no such tab"}, 400)
+            try:
+                core.pop_out(tab) if p == "/api/pop" else core.push_back(tab)
+            except (ValueError, RuntimeError) as e:
+                return self.json({"error": str(e)}, 400)
             return self.json({"ok": True})
         if p == "/api/restart":
             from . import access

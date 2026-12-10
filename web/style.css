@@ -29,8 +29,8 @@ aside header { display: flex; align-items: center; padding: 10px 10px 8px 14px }
 .tab .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tab .c { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tab .meta { flex: 1; min-width: 0 }
-.tab .x { visibility: hidden; position: absolute; right: 4px; top: 5px }
-.tab:hover .x { visibility: visible }
+.tab .x { visibility: hidden }
+.tab:hover .x { visibility: visible } .tab .acts .x { visibility: visible }
 .tab .n { font-size: 11px; color: var(--dim); background: var(--panel2); border-radius: 8px; padding: 0 6px; margin-top: 2px }
 #new-btn { margin: 8px 10px }
 [hidden] { display: none !important }
@@ -152,3 +152,11 @@ dialog#usage::backdrop { background: #0008 }
 .card .opts button.n1 { border-color: var(--green) }
 .card .send { display: flex; gap: 6px } .card .send textarea { flex: 1; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel2);
   border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; resize: vertical; min-height: 30px; height: 30px }
+
+/* --- pop out --- */
+.tab .acts { position: absolute; right: 4px; top: 5px; display: none; gap: 2px }
+.tab:hover .acts { display: flex } .tab .acts .icon { padding: 1px 5px }
+.tab .where { font-size: 11px; color: #7cc4ff }
+#ov-entry { position: relative } #ov-entry:hover .x { visibility: visible }
+body.solo aside, body.solo #ctx-handle { display: none }
+body.solo-ov #ctx, body.solo-ov #ctx-mini { display: none }

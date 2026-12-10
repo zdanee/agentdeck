@@ -1,6 +1,6 @@
 # Agent Deck roadmap
 
-Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images · F usage and limits · A overview with answers
+Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images · F usage and limits · A overview with answers · B pop out / push back
 
 ## Phase 4: cases (done)
 Case files inside each project (`<project>/.deck/cases/<id>/`): goal, status, timeline
@@ -16,7 +16,7 @@ question, the card shows the question and its choices; answering sends the keyst
 agent pane. Source: tmux capture-pane of the agent pane, possibly Claude Code hooks
 (Notification / permission events) for structured prompt data instead of screen parsing.
 
-### B. Pop out / push back (multi-monitor)
+### B. Pop out / push back (multi-monitor) (done)
 A button on a tab (and on the dashboard) opens it in its own terminal window, attached
 to that one tab only, and hides it from the main bar while out (no duplicates). Push back
 closes that window and returns the tab. Same for the web: open a tab in its own browser window.

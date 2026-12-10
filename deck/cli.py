@@ -5,6 +5,7 @@
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
+  deck pop [TAB] / back [TAB]   a tab in its own terminal window (gone from the main bar) / back
   deck overview             all tabs at a glance; answer waiting ones (F4, [▦] on the bar)
   deck usage                5-hour / weekly limits, pace, and each session's share
   deck case ...              cases of the project (deck case help)
@@ -199,7 +200,12 @@ def cmd_web_attach(a):
     target = a[0] if a and re.fullmatch(r"@\d+", a[0]) else None
     core.ensure_main()
     name = f"web-{os.getpid()}"
-    cmd = ["tmux", "-L", core.SOCKET, "-f", core.CONF, "new-session", "-t", core.MAIN, "-s", name,
+    group = core.MAIN
+    if target:   # a popped-out tab lives in its own session: join that one
+        s = core.tmux("display", "-p", "-t", target, "#{session_name}")
+        if s.startswith("pop-"):
+            group = s
+    cmd = ["tmux", "-L", core.SOCKET, "-f", core.CONF, "new-session", "-t", group, "-s", name,
            ";", "set", "destroy-unattached", "on", ";", "set", "status", "off"]
     if target:
         cmd += [";", "select-window", "-t", f"{name}:{target}"]
@@ -395,9 +401,19 @@ def main():
     elif c == "daemon":
         from . import daemon
         daemon.main()
+    elif c in ("pop", "back"):
+        tab = rest[0] if rest else core.current_tab()
+        if not tab or tab == "home":
+            die("which tab? (deck ls)")
+        if c == "pop":
+            core.pop_out(tab)
+        else:
+            core.push_back(tab)
+    elif c == "pop-overview":
+        core.open_terminal([core.DECK, "overview", "--loop"])
     elif c == "overview":
         from . import overview_tui
-        overview_tui.main()
+        overview_tui.main(loop="--loop" in rest)
     elif c == "usage":
         cmd_usage(rest)
     elif c == "case":

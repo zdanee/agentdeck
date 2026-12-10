@@ -68,12 +68,23 @@ def fmt_rows(cmd, fields, *args):
 
 
 def windows():
-    return fmt_rows("list-windows", ["window_id", "window_index", "window_name", "@deck_id", "@state",
-                                     "@title", "@restart", "@case", "pane_current_path"], "-t", MAIN)
+    """every deck window once, wherever it is: in main, or popped out into its own session
+    (session = "main" or "pop-<tab>"); main's windows first, in tab order"""
+    rows = fmt_rows("list-windows", ["window_id", "window_index", "window_name", "@deck_id", "@state",
+                                     "@title", "@restart", "@case", "pane_current_path", "session_name"], "-a")
+    seen, out = set(), []
+    for r in sorted(rows, key=lambda r: (r["session_name"] != MAIN, not r["session_name"].startswith("pop-"),
+                                         int(r["window_index"] or 0))):
+        if r["window_id"] in seen or not (r["session_name"] == MAIN or r["session_name"].startswith("pop-")):
+            continue
+        seen.add(r["window_id"])
+        r["popped"] = r["session_name"].startswith("pop-")
+        out.append(r)
+    return out
 
 
 def panes(target=None):
-    args = ["-t", target] if target else ["-s", "-t", MAIN]
+    args = ["-t", target] if target else ["-a"]
     return fmt_rows("list-panes", ["pane_id", "pane_index", "pane_pid", "pane_title", "window_id",
                                    "@deck_id", "pane_current_path", "pane_dead"], *args)
 
@@ -222,3 +233,42 @@ def ensure_main():
          f"{DECK} home", check=True)
     tmux("set", "-w", "-t", f"{MAIN}:0", "@deck_id", "home")
     tmux("set", "-w", "-t", f"{MAIN}:0", "@title", "home")
+
+
+# --- pop out / push back (one tab in its own terminal window) ----------------------
+
+def pop_session(tab):
+    return f"pop-{tab}"
+
+
+def pop_out(tab, terminal=True):
+    """move the tab's window out of main into its own session and open a terminal window on it"""
+    wid = window_of(tab)
+    if not wid or tab == "home":
+        raise ValueError("no such tab")
+    sess = pop_session(tab)
+    if subprocess.run(["tmux", "-L", SOCKET, "has-session", "-t", f"={sess}"], capture_output=True).returncode:
+        tmux("new-session", "-d", "-s", sess, "-n", "placeholder", check=True)
+        tmux("move-window", "-d", "-s", wid, "-t", f"{sess}:", check=True)
+        tmux("kill-window", "-t", f"={sess}:placeholder")
+    tmux("set", "-t", sess, "@popped", "1")
+    if terminal:
+        open_terminal(["tmux", "-L", SOCKET, "-f", CONF, "attach", "-t", f"={sess}"])
+    return sess
+
+
+def push_back(tab):
+    """move a popped tab back into main and close its window"""
+    sess = pop_session(tab)
+    wid = window_of(tab)
+    if wid and tmux("display", "-p", "-t", wid, "#{session_name}") == sess:
+        tmux("move-window", "-d", "-s", wid, "-t", f"{MAIN}:", check=True)
+    tmux("kill-session", "-t", f"={sess}")
+
+
+def open_terminal(cmd):
+    """a new terminal window (Konsole when there is one)"""
+    import shutil
+    term = shutil.which("konsole")
+    args = [term, "-e", *cmd] if term else ["xdg-terminal-exec", *cmd]
+    subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

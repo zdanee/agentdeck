@@ -46,6 +46,13 @@ or "Overview" at the top of the web tab list. Every tab with its state and last 
 first; a waiting agent's question (read from its pane) with its options as buttons / number keys,
 Esc, and a message box for idle agents. Answers are sent as the keystrokes you would type.
 
+Pop out (roadmap B): [⧉ pop out] on the bar (`deck pop`) moves the tab into its own tmux session and
+opens a Konsole window on it, so it leaves the main bar; [⇤ back] there (`deck back`) returns it, and
+closing that window returns it too (the daemon notices an unattached pop session). Right-click ▦: the
+overview in its own terminal window. Web: ⧉ on a tab row = its own browser window (the main page
+then shows it only as "in its own browser window"), 🖥 = the desktop pop-out, ⧉ on Overview = the
+overview in its own window.
+
 Keys: F1 home, F2 access, F3 case, F4 overview, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
 
