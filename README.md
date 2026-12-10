@@ -82,6 +82,16 @@ Tab colours: every tab gets an accent (@color; hue far from the tabs already ope
 registry for restores). It is used on the bar, the active pane border, the overview lists and
 the web tab rows and cards.
 
+Agents (roadmap D): New session (home bar, web form, `deck new --agent claude|opencode|local`)
+opens Claude Code, OpenCode with the free cloud model, or OpenCode on the local model
+(DECK_LOCAL_MODEL, default ollama/qwen3:4b through ollama-vulkan). OpenCode tabs use
+conf/opencode.json (OPENCODE_CONFIG; your own ~/.config/opencode stays untouched): edits and
+commands ask, read-only commands pass, sudo is denied; conf/opencode-agents.md tells them about the
+deck. Their state comes from the screen: a "Permission required" box = waiting (answerable from
+the overview / notification center, the highlight is moved and checked before Enter), a changing
+screen = busy. `deck peer [--local] "PROMPT"`: a read-only one-shot second opinion for Claude
+(OpenCode plan agent; asks are auto-rejected; private cases refuse the cloud; two levels max).
+
 Overview: Esc / q / ✕ close; x sends Esc to the selected agent's prompt.
 
 Keys: F1 home, F2 access, F3 case, F4 overview, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.

@@ -320,7 +320,12 @@ class H(BaseHTTPRequestHandler):
             if not os.path.isdir(cwd):
                 return self.json({"error": f"no such folder: {cwd}"}, 400)
             core.ensure_main()
-            tab = core.open_tab(cwd, resume=body.get("resume"), title=body.get("title"), select=False)
+            agent = body.get("agent") if body.get("agent") in core.AGENTS else "claude"
+            title = body.get("title")
+            if agent != "claude" and not title:
+                title = f"{os.path.basename(cwd)} · {'OpenCode' if agent == 'opencode' else 'local model'}"
+            tab = core.open_tab(cwd, resume=body.get("resume") if agent == "claude" else None, title=title,
+                                select=False, agent=agent)
             return self.json({"tab": tab, "wid": core.window_of(tab)})
         if p == "/api/close":
             wid = body.get("wid", "")

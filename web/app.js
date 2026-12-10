@@ -128,9 +128,12 @@ function closeForm() { $("#new-form").hidden = true; $("#new-btn").hidden = fals
 $("#new-btn").onclick = openForm;
 $("#new-cancel").onclick = closeForm;
 $("#new-cwd").onchange = loadSessions;
+$("#new-agent").onchange = () => { $("#new-resume").disabled = $("#new-agent").value !== "claude"; };
 $("#new-go").onclick = async () => {
   const r = $("#new-resume"), opt = r.selectedOptions[0];
-  const res = await post("/api/new", { cwd: $("#new-cwd").value, resume: r.value || null, title: r.value ? opt.dataset.title || null : null });
+  const agent = $("#new-agent").value;
+  const res = await post("/api/new", { cwd: $("#new-cwd").value, agent, resume: agent === "claude" ? r.value || null : null,
+                                      title: agent === "claude" && r.value ? opt.dataset.title || null : null });
   closeForm();
   if (res.wid) { await refresh(); select(res.wid); } else alert(res.error || "failed");
 };

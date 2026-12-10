@@ -169,7 +169,25 @@ def resumable(cwd, session):
     return os.path.exists(f) and os.path.getsize(f) > 200
 
 
-def agent_cmd(resume=None, extra=None):
+AGENTS = {"claude": "Claude Code", "opencode": "OpenCode (free cloud model)",
+          "local": "OpenCode + local model (offline)"}
+LOCAL_MODEL = os.environ.get("DECK_LOCAL_MODEL", "ollama/qwen3:4b")
+OPENCODE_CONF = os.path.join(CODE, "conf", "opencode.json")
+
+
+def opencode_bin():
+    import shutil
+    return shutil.which("opencode") or os.path.expanduser("~/.opencode/bin/opencode")
+
+
+def agent_cmd(resume=None, extra=None, agent="claude"):
+    if agent in ("opencode", "local"):
+        cmd = f"env OPENCODE_CONFIG={shlex.quote(OPENCODE_CONF)} {shlex.quote(opencode_bin())}"
+        if agent == "local":
+            cmd += f" -m {shlex.quote(LOCAL_MODEL)}"
+        if resume:
+            cmd += " -c"      # OpenCode: continue the folder's last session
+        return cmd
     cmd = "claude" + (f" --resume {shlex.quote(resume)}" if resume else "")
     cmd += " --append-system-prompt " + shlex.quote(PROMPT)
     cmd += " --settings " + shlex.quote(os.path.join(CODE, "conf", "claude-settings.json"))
@@ -207,22 +225,24 @@ def apply_color(wid, color):
     tmux("set", "-w", "-t", wid, "pane-active-border-style", f"fg={color}")
 
 
-def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, extra=None):
+def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, extra=None, agent="claude"):
     """create a tab: agent pane (claude) | viewer over a scratch shell"""
     cwd = os.path.abspath(os.path.expanduser(cwd))
     tab = tab or new_id()
     os.makedirs(os.path.join(tab_dir(tab), "out"), exist_ok=True)
     env = ["-e", f"DECK_TAB={tab}", "-e", f"DECK_HOME={HOME}"]
     # the agent pane: claude, then a shell when it exits (the tab stays)
-    if resume and not resumable(cwd, resume):
+    kind = agent if agent in AGENTS else "claude"
+    if resume and kind == "claude" and not resumable(cwd, resume):
         resume = None
-    agent = f"{DECK} pane-agent {shlex.quote(agent_cmd(resume, extra))}"
+    agent = f"{DECK} pane-agent {shlex.quote(agent_cmd(resume, extra, kind))}"
     name = (title or os.path.basename(cwd))[:24]
     wid = tmux("new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"{MAIN}:",
                "-n", name, "-c", cwd, *env, agent, check=True)
     tmux("set", "-w", "-t", wid, "@deck_id", tab)
     tmux("set", "-w", "-t", wid, "@title", title or os.path.basename(cwd))
     tmux("set", "-w", "-t", wid, "@state", "starting")
+    tmux("set", "-w", "-t", wid, "@agent", kind)
     color = registry().get(tab, {}).get("color") or pick_color()
     apply_color(wid, color)
     if case:
@@ -244,7 +264,7 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     tmux("select-pane", "-t", shell, "-T", "shell")
     tmux("select-pane", "-t", agent_pane)
     with registry_lock() as reg:
-        reg[tab] = {"cwd": cwd, "session": resume, "title": title, "case": case, "opened": now(), "color": color,
+        reg[tab] = {"cwd": cwd, "session": resume, "title": title, "case": case, "opened": now(), "color": color, "agent": kind,
                     "server": tmux("display", "-p", "#{pid}")}
     if select:
         tmux("select-window", "-t", wid)

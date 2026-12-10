@@ -62,6 +62,41 @@ def trust_question(lines):
             "options": [{"n": 1, "label": "Yes, I trust this folder"}, {"n": 2, "label": "No, exit"}], "hint": None}
 
 
+OC_OPTS = ["Allow once", "Allow always", "Reject"]
+
+
+def opencode_question(lines):
+    """OpenCode's "△ Permission required" box: options picked with arrows + Enter"""
+    start = None
+    for i, l in enumerate(lines):
+        if "Permission required" in l:
+            start = i
+    if start is None or not any("Allow once" in l and "Reject" in l for l in lines[start:]):
+        return None
+    body = []
+    for l in lines[start + 1:]:
+        if "Allow once" in l:
+            break
+        t = re.sub(r"^\s*[┃│]\s?", "", l).rstrip()
+        t = re.split(r"\s{6,}", t)[0]        # cut off OpenCode's right-hand sidebar
+        if t.strip():
+            body.append(t.strip())
+    title = body[0].lstrip("# ").strip() if body else "Permission required"
+    return {"title": f"OpenCode: {title}", "kind": "opencode", "text": "\n".join(body[1:]),
+            "options": [{"n": i + 1, "label": o} for i, o in enumerate(OC_OPTS)], "hint": None}
+
+
+def _oc_selected(pane):
+    raw = core.tmux("capture-pane", "-p", "-e", "-t", pane)
+    for l in raw.splitlines():
+        if "Allow once" in l and "Reject" in l:
+            for i, o in enumerate(OC_OPTS):
+                m = re.search(r"\x1b\[([0-9;]*)m" + re.escape(o), l)
+                if m and "128;128;128" not in m.group(1):
+                    return i
+    return None
+
+
 def tail(lines, n=6):
     """the last meaningful lines of the conversation (above the input box)"""
     cut = len(lines)
@@ -88,7 +123,7 @@ def snapshot():
         pane = core.pane_by_role(tab, "agent")
         lines = capture(pane) if pane else []
         st = w["@state"] or "none"
-        q = (question(lines) or trust_question(lines)) if st == "waiting" else None
+        q = (question(lines) or trust_question(lines) or opencode_question(lines)) if st == "waiting" else None
         from . import autopilot
         ap = core.tmux("display", "-p", "-t", w["window_id"], "#{@autopilot}") == "1"
         last = [e for e in autopilot.history(tab, 20) if e.get("decision")][-1:] if ap else []
@@ -112,9 +147,22 @@ def answer(tab, key):
         core.tmux("send-keys", "-t", pane, "Escape")
         return
     lines = capture(pane)
-    q = question(lines) or trust_question(lines)
+    q = question(lines) or trust_question(lines) or opencode_question(lines)
     if not q or not any(str(o["n"]) == str(key) for o in q["options"]):
         raise ValueError("the question changed; look again")
+    if q.get("kind") == "opencode":     # arrows to the option, check, then Enter
+        want = int(key) - 1
+        cur = _oc_selected(pane)
+        if cur is None:
+            raise ValueError("cannot tell which option is selected; answer in the tab")
+        for _ in range(abs(want - cur)):
+            core.tmux("send-keys", "-t", pane, "Right" if want > cur else "Left")
+        import time
+        time.sleep(0.3)
+        if _oc_selected(pane) != want:
+            raise ValueError("could not select that option; answer in the tab")
+        core.tmux("send-keys", "-t", pane, "Enter")
+        return
     if q.get("kind") == "trust":     # move the ❯ cursor to the chosen line, then Enter
         on_yes = any(re.match(r"^\s*❯\s*Yes, I trust", l) for l in lines[-25:])
         want_yes = str(key) == "1"

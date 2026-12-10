@@ -2,6 +2,8 @@
 
   deck                      open the deck (attach; starts it when needed)
   deck new [DIR] [--resume ID] [--title T]   new tab with claude in DIR
+  deck peer [--local] "PROMPT"  a second opinion from OpenCode (cloud, or --local: offline model)
+  deck new [DIR] [--agent claude|opencode|local]
   deck adopt SESSION_ID      move a session running elsewhere into a tab (waits until it ends)
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
@@ -54,10 +56,14 @@ def attach():
 
 
 def cmd_new(a):
-    cwd, resume, title, client = os.getcwd(), None, None, None
+    cwd, resume, title, client, agent = os.getcwd(), None, None, None, "claude"
     i = 0
     while i < len(a):
-        if a[i] == "--resume":
+        if a[i] == "--agent":
+            agent = a[i + 1]; i += 2
+            if agent not in core.AGENTS:
+                die(f"agents: {', '.join(core.AGENTS)}")
+        elif a[i] == "--resume":
             resume = a[i + 1]; i += 2
         elif a[i] == "--title":
             title = a[i + 1]; i += 2
@@ -68,7 +74,9 @@ def cmd_new(a):
     core.ensure_main()
     if cwd == core.HOME or not os.path.isdir(cwd):
         cwd = cwd if os.path.isdir(cwd) else core.HOME
-    tab = core.open_tab(cwd, resume=resume, title=title, select=not client)
+    if agent != "claude" and not title:
+        title = f"{os.path.basename(cwd)} · {'OpenCode' if agent == 'opencode' else 'local model'}"
+    tab = core.open_tab(cwd, resume=resume, title=title, select=not client, agent=agent)
     if client:
         select_for(client, core.window_of(tab))
     print(tab)
@@ -103,8 +111,9 @@ def restore_snapshot():
             continue
         if r.get("session") in live:
             continue        # running somewhere else (a Konsole tab?)
-        core.open_tab(r["cwd"], resume=r.get("session"), title=r.get("title"), tab=tab, case=r.get("case"),
-                      select=False)
+        kind = r.get("agent", "claude")
+        core.open_tab(r["cwd"], resume=r.get("session") if kind == "claude" else "continue", title=r.get("title"),
+                      tab=tab, case=r.get("case"), select=False, agent=kind)
         n += 1
     return n
 
@@ -369,6 +378,58 @@ def cmd_stop():
     subprocess.run(["systemctl", "--user", "stop", "deck.service"])
 
 
+def cmd_peer(a):
+    """deck peer [--local] [-f FILE]... "PROMPT": a one-shot second opinion from OpenCode (read-only
+    plan agent). Cloud: the free OpenCode model (may train on what it sees). --local: the model on
+    this PC, nothing leaves the machine. Private cases may only use --local."""
+    local = "--local" in a
+    files, words, i = [], [], 0
+    a = [x for x in a if x != "--local"]
+    while i < len(a):
+        if a[i] in ("-f", "--file") and i + 1 < len(a):
+            files.append(a[i + 1]); i += 2
+        else:
+            words.append(a[i]); i += 1
+    prompt = " ".join(words).strip()
+    if not prompt:
+        die('deck peer [--local] [-f FILE]... "PROMPT"')
+    if int(os.environ.get("DECK_PEER_DEPTH", "0")) >= 2:
+        die("peer calls are limited to two levels")
+    tab = os.environ.get("DECK_TAB")
+    if tab and not local:
+        from . import cases
+        p, cid = cases.of_tab(tab)
+        if cid and (cases.get(p, cid) or {}).get("private"):
+            die("this tab's case is private: use deck peer --local (nothing leaves the machine)")
+    if local:
+        import urllib.request
+        try:
+            urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=2).read()
+        except OSError:
+            die("the local model is not running (ollama): sudo pacman -S ollama-vulkan && "
+                "sudo systemctl enable --now ollama && ollama pull " + core.LOCAL_MODEL.split("/", 1)[1])
+    model = core.LOCAL_MODEL if local else "opencode/big-pickle"
+    env = {**os.environ, "OPENCODE_CONFIG": core.OPENCODE_CONF,
+           "DECK_PEER_DEPTH": str(int(os.environ.get("DECK_PEER_DEPTH", "0")) + 1)}
+    cmd = [core.opencode_bin(), "run", "-m", model, "--agent", "plan", "--dir", os.getcwd()]
+    for f in files:
+        cmd += ["-f", f]
+    try:
+        r = subprocess.run(cmd + [prompt], env=env, capture_output=True, text=True, timeout=600,
+                           stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        die("the peer took longer than 10 minutes")
+    clean = lambda t: re.sub(r"\x1b\[[0-9;]*m", "", t or "").strip()
+    out = re.sub(r"(?m)^>\s.*\n?", "", clean(r.stdout)).strip()     # OpenCode's "> plan · model" header
+    print(out or clean(r.stderr)[-3000:])
+    if tab:
+        from . import cases
+        p, cid = cases.of_tab(tab)
+        if cid:
+            cases.log(p, cid, "note", f"asked peer ({model}): {prompt[:120]}")
+    sys.exit(r.returncode)
+
+
 def cmd_adopt(a):
     """deck adopt SESSION_ID [--title T]: move a Claude session that runs elsewhere into a deck tab.
     If it is still running, wait (detached, as a systemd --user unit) until that process exits, so
@@ -422,6 +483,8 @@ def main():
         cmd_new(rest)
     elif c == "ls":
         cmd_ls()
+    elif c == "peer":
+        cmd_peer(rest)
     elif c == "adopt":
         cmd_adopt(rest)
     elif c == "restore":

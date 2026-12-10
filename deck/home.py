@@ -122,6 +122,7 @@ class Home(App):
     #bar Label { padding: 0 1 0 0; text-style: bold; color: $warning; }
     #bar Button { margin: 0 0 0 1; }
     #bar Select { width: 22; margin: 0 0 0 1; }
+    #bar #agent { width: 36; }
     #bar Input { width: 16; margin: 0 0 0 1; }
     #desk { height: 1fr; }
     #projects { height: 1fr; border: none; }
@@ -145,6 +146,8 @@ class Home(App):
           with Horizontal(id="bar1"):
             yield Label("Agent Deck")
             yield Button("New session", id="new", variant="primary", compact=True)
+            yield Select([(v, k) for k, v in core.AGENTS.items()], value="claude", allow_blank=False,
+                         id="agent", compact=True, tooltip="which agent a new session runs")
             yield Button("Restore", id="restore", compact=True, tooltip="open the tabs of the last snapshot")
             yield Button("Snapshot", id="save", compact=True, tooltip="save the open sessions (cc-session)")
           with Horizontal(id="bar2"):
@@ -232,6 +235,8 @@ class Home(App):
         self.save_layout()
 
     def on_select_changed(self, ev):
+        if ev.select.id == "agent":
+            return
         if ev.select.id == "layouts" and ev.value in self.saved:
             self.frac = {k: list(v) for k, v in self.saved[ev.value].items()}
             self.apply_layout()
@@ -469,7 +474,11 @@ class Home(App):
             self.note_action(b)
 
     def action_new(self):
-        core.open_tab(self.cwd)
+        agent = self.query_one("#agent", Select).value
+        title = None
+        if agent != "claude":
+            title = f"{os.path.basename(self.cwd)} · {'OpenCode' if agent == 'opencode' else 'local model'}"
+        core.open_tab(self.cwd, agent=agent, title=title)
 
     async def action_reload(self):
         self.load_projects()

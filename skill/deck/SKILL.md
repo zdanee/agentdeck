@@ -29,6 +29,21 @@ Images you look at are shown automatically: files you Read, images a tool return
 desktop screenshots) and image files a shell command of yours just wrote appear in the context
 pane, so the user sees what you see. No need to `deck show` those again.
 
+# Peer agents
+
+`deck peer "PROMPT"` asks OpenCode for a one-shot second opinion (read-only: it can read and
+search the folder, not change anything); `-f FILE` attaches files. `deck peer --local "PROMPT"` uses
+the small model on this PC: nothing leaves the machine.
+
+- Cloud peer (free OpenCode model): it may learn from what it sees. Never send secrets, private
+  data, or anything from a private case (the command refuses there): use `--local`.
+- Local peer: small; give it one focused job (summarise this log, classify these errors, draft a note).
+- Peers start fresh: put the context into the prompt or point at files. Check what comes back before
+  acting on it. Peer calls are limited to two levels (no loops).
+- Good uses: a second look at a tricky diff or plan, a summary of a long log, work that must stay offline.
+- The user can also open OpenCode tabs (cloud or local model) from New session; those agents can ask
+  you with `claude -p "PROMPT"`.
+
 # Cases
 
 Work in a deck tab is tracked as a case, stored with the project (`<project>/.deck/cases/`). Over

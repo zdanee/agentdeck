@@ -15,6 +15,25 @@ def tick(prev):
         return _tick(prev, live, spid, reg)
 
 
+def _screen_state(tab, prev):
+    """agents without session files (OpenCode): waiting when a permission box shows, busy while
+    the screen changes (spinners, streaming), idle when it has been still for two ticks"""
+    from . import overview
+    import hashlib
+    pane = core.pane_by_role(tab, "agent")
+    if not pane:
+        return "none"
+    lines = overview.capture(pane, 60)
+    if overview.opencode_question(lines):
+        return "waiting"
+    h = hashlib.md5("\n".join(lines).encode()).hexdigest()
+    hs = prev.setdefault("_hash", {})
+    old, still = hs.get(tab, (None, 0))
+    still = still + 1 if h == old else 0
+    hs[tab] = (h, still)
+    return "idle" if still >= 2 else "busy"
+
+
 def _tick(prev, live, spid, reg):
     changed = False
     seen = set()
@@ -33,6 +52,19 @@ def _tick(prev, live, spid, reg):
             continue
         seen.add(tab)
         p = agents.get(w["window_id"])
+        if reg.get(tab, {}).get("agent", "claude") != "claude":
+            st = _screen_state(tab, prev)
+            states[tab] = st
+            if st != w["@state"]:
+                core.tmux("set", "-w", "-t", w["window_id"], "@state", st)
+                if st == "waiting" and w["window_id"] not in active:
+                    subprocess.Popen(["notify-send", "-a", "Agent Deck", "-i", "dialog-question",
+                                      f"{w['@title'][:40]}", "is waiting for you"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            r = reg[tab]
+            if r.get("server") != spid or r.get("closed"):
+                r["server"] = spid; r.pop("closed", None)
+            continue
         d = claude.session_under(p["pane_pid"], live) if p else None
         st = claude.state_of(d)
         if st == "none" and w["@state"] == "starting" and tab in prev.get("_young", {}) \
@@ -86,7 +118,7 @@ def _tick(prev, live, spid, reg):
     young = prev.get("_young", {})
     for tab in seen:
         young.setdefault(tab, time.time())
-    return {"_young": young, "_nwait": str(n_wait), **states}
+    return {"_young": young, "_nwait": str(n_wait), "_hash": prev.get("_hash", {}), **states}
 
 
 def usage_tick(state):
