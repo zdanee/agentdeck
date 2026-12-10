@@ -2,6 +2,7 @@
 
   deck                      open the deck (attach; starts it when needed)
   deck new [DIR] [--resume ID] [--title T]   new tab with claude in DIR
+  deck adopt SESSION_ID      move a session running elsewhere into a tab (waits until it ends)
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
@@ -21,7 +22,7 @@ for the agent (inside a tab):
   deck note [TEXT | -]         put a markdown note there (- = stdin)
   deck term CMD...             run a command in the tab's shell pane, visibly
 """
-import json, os, shlex, subprocess, sys, time
+import glob, json, os, re, shlex, subprocess, sys, time
 
 from . import claude, core, outputs
 
@@ -368,6 +369,48 @@ def cmd_stop():
     subprocess.run(["systemctl", "--user", "stop", "deck.service"])
 
 
+def cmd_adopt(a):
+    """deck adopt SESSION_ID [--title T]: move a Claude session that runs elsewhere into a deck tab.
+    If it is still running, wait (detached, as a systemd --user unit) until that process exits, so
+    the conversation is never open in two places; then open a tab that resumes it."""
+    if not a:
+        die("deck adopt SESSION_ID [--title T]")
+    sid, title = a[0], _opt(a, "--title", None)
+    if not re.fullmatch(r"[0-9a-f-]{36}", sid):
+        die("not a session id")
+    running = lambda: [d for d in claude.live_sessions().values() if d.get("sessionId") == sid]
+    live = running()
+    if live and "--wait" not in a:
+        args = ["systemd-run", "--user", "--collect", f"--unit=deck-adopt-{sid[:8]}", core.DECK, "adopt", sid, "--wait"]
+        if title:
+            args += ["--title", title]
+        subprocess.run(args, check=True, capture_output=True)
+        print(f"session {sid[:8]} is still running (pid {live[0]['pid']}): it moves into a deck tab as soon as that "
+              "process ends (unit deck-adopt-" + sid[:8] + ")")
+        return
+    if "--wait" in a:
+        while running():
+            time.sleep(2)
+        time.sleep(2)
+    cwd = None
+    for f in glob.glob(os.path.expanduser(f"~/.claude/projects/*/{sid}.jsonl")):
+        for line in open(f):
+            try:
+                cwd = json.loads(line).get("cwd")
+            except ValueError:
+                continue
+            if cwd:
+                break
+    if not cwd or not os.path.isdir(cwd):
+        die("could not find that session's folder")
+    core.ensure_main()
+    tab = core.open_tab(cwd, resume=sid, title=title or claude.title_of(
+        os.path.join(claude.project_dir(cwd), f"{sid}.jsonl")), select=False)
+    subprocess.Popen(["notify-send", "-a", "Agent Deck", "-i", "dialog-information", "Session moved into the deck",
+                      title or sid[:8]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print(f"opened as tab {tab}")
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -379,6 +422,8 @@ def main():
         cmd_new(rest)
     elif c == "ls":
         cmd_ls()
+    elif c == "adopt":
+        cmd_adopt(rest)
     elif c == "restore":
         print(f"reopened {restore_snapshot()} tab(s)")
     elif c == "import":
