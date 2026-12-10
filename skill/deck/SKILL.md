@@ -1,6 +1,6 @@
 ---
 name: deck
-description: Show things to the user in the Agent Deck context pane (files, notes, images, 3D models) or run a command visibly in the tab's shell pane. Use whenever DECK_TAB is set and a result is easier to look at than to read in the chat - renders, screenshots, plots, STL/GLB/OBJ models, diffs, plans, long logs.
+description: Agent Deck tabs (DECK_TAB is set) - show things to the user in the context pane (files, notes, images, 3D models), run commands visibly in the shell pane, and keep the work's case (goal, decisions, findings, outcome) with deck case. Use whenever DECK_TAB is set and a result is easier to look at than to read in the chat - renders, screenshots, plots, STL/GLB/OBJ models, diffs, plans, long logs.
 ---
 
 # Agent Deck context pane
@@ -22,3 +22,28 @@ show the file again after a new render.
 Good uses: after rendering an image or exporting a model, a plot you made, a final plan before
 a long task, a diff summary before asking for approval, the result table of a test run.
 Do not use it for every small answer: the chat is still the main channel.
+
+Images you look at are shown automatically: files you Read, images a tool returns (browser or
+desktop screenshots) and image files a shell command of yours just wrote appear in the context
+pane, so the user sees what you see. No need to `deck show` those again.
+
+# Cases
+
+Work in a deck tab is tracked as a case, stored with the project (`<project>/.deck/cases/`). Over
+time they are the project's memory: why things are the way they are. At the start of a session the
+linked case is in your context; `deck case` prints it again.
+
+| command | use |
+|---|---|
+| `deck case` | the linked case: goal, status, recent timeline |
+| `deck case new TITLE --goal TEXT` | when the user starts a piece of work worth remembering (a feature, a bug hunt, an investigation) and the tab has no case; ask first if unsure |
+| `deck case log decision TEXT` | a choice and its reason ("use X instead of Y because Z") |
+| `deck case log finding TEXT` | something learned that is not obvious from the code (a root cause, a gotcha, a measurement) |
+| `deck case log action TEXT` | a notable change made (not every edit: the meaningful steps) |
+| `deck case note TEXT` | longer narrative into notes.md |
+| `deck case status solved --outcome TEXT` | when the goal is met (or `paused`, `abandoned`) |
+| `deck case search WORDS` | past cases across all projects; check it before re-deriving something |
+
+Log as you go, briefly: one line per decision or finding, in plain words, so a later session
+(or the user) can follow it. Never log secrets. Private cases stay out of the search for other
+projects; do not copy their content elsewhere.

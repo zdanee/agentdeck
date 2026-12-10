@@ -48,6 +48,11 @@ def _tick(prev, live, spid, reg):
                 r["title"] = name; changed = True
             if r.get("session") != d["sessionId"]:
                 r["session"] = d["sessionId"]; changed = True
+                if r.get("case"):
+                    from . import cases
+                    p, cid = cases.parse_ref(r["case"])
+                    if p and cases.get(p, cid):
+                        cases.add_session(p, cid, d["sessionId"])
             if r.get("cwd") != d.get("cwd") and d.get("cwd"):
                 r["cwd"] = d["cwd"]; changed = True
         if r.get("server") != spid or r.get("closed"):

@@ -1,8 +1,8 @@
 # Agent Deck roadmap
 
-Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access)
+Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images
 
-## Phase 4: cases (planned)
+## Phase 4: cases (done)
 Case files inside each project (`<project>/.deck/cases/<id>/`): goal, status, timeline
 (decision / finding / action), notes.md, outcome, linked session ids. Knowledge base search across
 `~/claude/*/.deck/cases`; new sessions can pull related past cases. Private flag. Ported from

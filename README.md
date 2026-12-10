@@ -24,7 +24,17 @@ folders, read/edit rules, blocked places, "block reads outside"), grants and rev
 projects / this project shared / this project local). Changes mark affected tabs ↻ until "Restart agent"
 respawns claude with the session resumed. No plain CLI for granting, on purpose.
 
-Keys: F1 home, F2 access, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
+Cases (phase 4): `<project>/.deck/cases/<id>/` (case.json, timeline.jsonl, notes.md); private ones
+get a `.gitignore` and stay out of the search. `deck case` (help: `deck case help`), [case] / F3 popup,
+📁 on the web. A tab links to one case: its agent gets the case brief at session start (SessionStart
+hook) and logs decisions / findings / actions with `deck case log`. `deck case search` looks through
+all non-private cases under ~/claude (plus the current project).
+
+Hooks (conf/claude-settings.json, passed with `claude --settings`, so deck tabs only): images the agent
+Reads, receives from tools (screenshots) or just wrote with a shell command appear in the context pane.
+Hook errors go to ~/claude/.deck/hook-errors.log; hooks never block the agent.
+
+Keys: F1 home, F2 access, F3 case, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
 
 Tests: `test/cdp.py URL --eval JS --shot FILE` (headless Brave over CDP).

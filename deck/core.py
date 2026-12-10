@@ -69,7 +69,7 @@ def fmt_rows(cmd, fields, *args):
 
 def windows():
     return fmt_rows("list-windows", ["window_id", "window_index", "window_name", "@deck_id", "@state",
-                                     "@title", "@restart", "pane_current_path"], "-t", MAIN)
+                                     "@title", "@restart", "@case", "pane_current_path"], "-t", MAIN)
 
 
 def panes(target=None):
@@ -142,12 +142,24 @@ def new_id():
 
 PROMPT = ("You run inside an Agent Deck tab (DECK_TAB is set). Next to this conversation the user sees a "
           "context pane: put files, images, 3D models and notes there with `deck show FILE` / `deck note TEXT`, "
-          "and run commands visibly in the tab's shell pane with `deck term CMD` (see the deck skill).")
+          "and run commands visibly in the tab's shell pane with `deck term CMD`. Work is tracked in cases "
+          "(`deck case`): log decisions and findings there (see the deck skill).")
+
+
+def resumable(cwd, session):
+    """a session can be resumed only when its transcript exists (a session that never got a
+    message has none)"""
+    if not session:
+        return False
+    from . import claude
+    f = os.path.join(claude.project_dir(cwd), f"{session}.jsonl")
+    return os.path.exists(f) and os.path.getsize(f) > 200
 
 
 def agent_cmd(resume=None, extra=None):
     cmd = "claude" + (f" --resume {shlex.quote(resume)}" if resume else "")
     cmd += " --append-system-prompt " + shlex.quote(PROMPT)
+    cmd += " --settings " + shlex.quote(os.path.join(CODE, "conf", "claude-settings.json"))
     if extra:
         cmd += " " + " ".join(shlex.quote(a) for a in extra)
     return cmd
@@ -160,6 +172,8 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     os.makedirs(os.path.join(tab_dir(tab), "out"), exist_ok=True)
     env = ["-e", f"DECK_TAB={tab}", "-e", f"DECK_HOME={HOME}"]
     # the agent pane: claude, then a shell when it exits (the tab stays)
+    if resume and not resumable(cwd, resume):
+        resume = None
     agent = f"{DECK} pane-agent {shlex.quote(agent_cmd(resume, extra))}"
     name = (title or os.path.basename(cwd))[:24]
     wid = tmux("new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"{MAIN}:",
@@ -167,6 +181,12 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     tmux("set", "-w", "-t", wid, "@deck_id", tab)
     tmux("set", "-w", "-t", wid, "@title", title or os.path.basename(cwd))
     tmux("set", "-w", "-t", wid, "@state", "starting")
+    if case:
+        from . import cases
+        cp, cid = cases.parse_ref(case)
+        c = cases.get(cp, cid) if cp else None
+        if c:
+            tmux("set", "-w", "-t", wid, "@case", c["title"])
     agent_pane = tmux("display", "-p", "-t", wid, "#{pane_id}")
     tmux("set", "-p", "-t", agent_pane, "@role", "agent")
     tmux("select-pane", "-t", agent_pane, "-T", "agent")

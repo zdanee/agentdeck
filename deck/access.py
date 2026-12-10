@@ -96,7 +96,8 @@ def restart_agent(tab):
         raise ValueError("no such tab")
     r = core.registry().get(tab, {})
     cwd = r.get("cwd") or core.tmux("display", "-p", "-t", pane, "#{pane_current_path}")
-    cmd = f"{core.DECK} pane-agent {core.shlex.quote(core.agent_cmd(r.get('session')))}"
+    sess = r.get("session") if core.resumable(cwd, r.get("session")) else None
+    cmd = f"{core.DECK} pane-agent {core.shlex.quote(core.agent_cmd(sess))}"
     core.tmux("respawn-pane", "-k", "-t", pane, "-c", cwd, "-e", f"DECK_TAB={tab}", "-e", f"DECK_HOME={core.HOME}",
               cmd, check=True)
     core.tmux("set", "-p", "-t", pane, "@role", "agent")

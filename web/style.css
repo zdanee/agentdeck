@@ -95,3 +95,27 @@ dialog#acc::backdrop { background: #0008 }
 #acc fieldset select { width: auto }
 #acc-restart.need, .tab .rs { background: var(--amber); color: #000; border-color: var(--amber) }
 .tab .rs { font-size: 11px; border-radius: 8px; padding: 0 5px; margin-top: 2px }
+
+/* --- cases dialog --- */
+dialog#cases { width: min(1000px, 95vw); height: min(680px, 90vh); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 0; overflow: hidden }
+dialog#cases[open] { display: flex; flex-direction: column }
+dialog#cases::backdrop { background: #0008 }
+#cases > header, #cases > footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex: none }
+#cases > header { border-bottom: 1px solid var(--line) } #cases > footer { border-top: 1px solid var(--line) }
+#cases footer input, .case-log input { flex: 1; font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px }
+.cases-body { flex: 1; display: flex; min-height: 0 }
+#cases-list { width: 300px; overflow: auto; border-right: 1px solid var(--line); padding: 6px }
+.case-row { padding: 6px 8px; border-radius: 6px; cursor: pointer }
+.case-row:hover { background: var(--panel2) } .case-row.on { background: #1d3a55 }
+.case-row .t { font-weight: 600 } .case-row .s { font-size: 12px; color: var(--dim) }
+.st-open { color: var(--green) } .st-paused { color: var(--amber) } .st-solved { color: #7cc4ff } .st-abandoned { color: var(--dim) }
+#case-detail { flex: 1; display: flex; flex-direction: column; min-width: 0 }
+#case-head { padding: 10px 14px; border-bottom: 1px solid var(--line) }
+#case-head h3 { margin: 0 0 4px; color: var(--amber) } #case-head div { color: var(--dim); font-size: 13px }
+#case-tl { flex: 1; overflow: auto; padding: 8px 14px; font-size: 13px }
+.tl { padding: 3px 0; display: flex; gap: 8px } .tl .k { flex: none; width: 70px; color: var(--dim) } .tl .tm { flex: none; color: var(--dim); font-size: 11px; padding-top: 2px }
+.tl.decision .k { color: var(--amber) } .tl.finding .k { color: #7cc4ff } .tl.action .k { color: var(--green) }
+.case-log, .case-acts { display: flex; gap: 6px; padding: 6px 14px; align-items: center }
+.case-acts { border-top: 1px solid var(--line) }
+.tab .cs { font-size: 11px; color: #a6d189; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.case-log select { width: auto }

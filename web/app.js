@@ -31,7 +31,7 @@ function renderTabs() {
     const d = document.createElement("div");
     d.className = `tab ${t.state} ${t.wid === active ? "active" : ""}`;
     d.innerHTML = `<span class="dot">${home ? "⌂" : DOT[t.state] || "?"}</span>
-      <div class="meta"><div class="t">${esc(home ? "home" : t.title)}</div><div class="c">${esc(home ? "projects & sessions" : short(t.cwd))}</div></div>
+      <div class="meta"><div class="t">${esc(home ? "home" : t.title)}</div><div class="c">${esc(home ? "projects & sessions" : short(t.cwd))}</div>${t.case ? `<div class="cs">📁 ${esc(t.case)}</div>` : ""}</div>
       ${t.restart ? `<span class="rs" title="access changed: restart the agent to apply">↻</span>` : ""}
       ${t.count ? `<span class="n" title="context items">${t.count}</span>` : ""}
       ${home ? "" : `<button class="icon x" title="close this tab (the agent stops)">✕</button>`}`;
@@ -249,6 +249,55 @@ $("#acc-restart").onclick = async () => {
   const r = await post("/api/restart", { tab: t.id });
   if (r.error) alert(r.error); else acc.close();
   refresh();
+};
+
+// ---------------------------------------------------------------- cases
+const cdlg = $("#cases");
+let caseSel = null;
+async function loadCases(id) {
+  const t = tabOf(active); if (!t) return;
+  const v = await (await fetch(`/api/cases?tab=${t.id}${id ? "&id=" + encodeURIComponent(id) : ""}`)).json();
+  $("#cases-title").textContent = `Cases of ${short(v.project)}`;
+  const list = $("#cases-list"); list.innerHTML = "";
+  caseSel = v.case ? v.case.id : null;
+  for (const c of v.cases) {
+    const d = document.createElement("div");
+    d.className = "case-row" + (c.id === caseSel ? " on" : "");
+    d.innerHTML = `<div class="t">${c.id === v.linked ? "● " : ""}${c.private ? "🔒 " : ""}${esc(c.title)}</div>
+      <div class="s"><span class="st-${c.status}">${c.status}</span> · ${esc(c.updated || "")}</div>`;
+    d.onclick = () => loadCases(c.id);
+    list.appendChild(d);
+  }
+  if (!v.cases.length) list.innerHTML = `<div class="s" style="padding:10px;color:var(--dim)">No cases yet in this project.</div>`;
+  const det = $("#case-detail");
+  det.style.visibility = v.case ? "visible" : "hidden";
+  if (!v.case) return;
+  const c = v.case;
+  $("#case-head").innerHTML = `<h3>${esc(c.title)}</h3><div><span class="st-${c.status}">${c.status}</span>${c.private ? " · private" : ""} · ${c.sessions?.length || 0} session(s) · ${esc(c.id)}</div>
+    ${c.goal ? `<div>Goal: ${esc(c.goal)}</div>` : ""}${c.outcome ? `<div>Outcome: ${esc(c.outcome)}</div>` : ""}`;
+  $("#case-tl").innerHTML = v.timeline.map(e => `<div class="tl ${e.kind}"><span class="tm">${esc(e.time)}</span><span class="k">${e.kind}</span><span>${esc(e.text)}</span></div>`).join("")
+    + (v.notes && v.notes.split("\n").length > 2 ? `<h4 style="color:var(--dim);margin:12px 0 4px">notes.md</h4><pre style="white-space:pre-wrap;margin:0">${esc(v.notes)}</pre>` : "");
+  $("#case-private").checked = !!c.private;
+  $("#case-link").textContent = c.id === v.linked ? "Linked ●" : "Link to this tab";
+  $("#case-link").hidden = t.id === "home";
+}
+async function casePost(body) {
+  const r = await post("/api/case", { tab: tabOf(active).id, ...body });
+  if (r.error) alert(r.error);
+  await loadCases(r.id || caseSel); refresh();
+}
+$("#case-btn").onclick = () => { if (!tabOf(active)) return; cdlg.showModal(); loadCases(); };
+$("#cases-x").onclick = () => cdlg.close();
+$("#case-link").onclick = () => caseSel && casePost({ op: "link", id: caseSel });
+document.querySelectorAll("#cases [data-st]").forEach(b => b.onclick = () => caseSel && casePost({ op: "status", id: caseSel, status: b.dataset.st }));
+$("#case-private").onchange = e => caseSel && casePost({ op: "private", id: caseSel, value: e.target.checked });
+const logIt = () => { const v = $("#case-text").value.trim(); if (v && caseSel) { casePost({ op: "log", id: caseSel, kind: $("#case-kind").value, text: v }); $("#case-text").value = ""; } };
+$("#case-logbtn").onclick = logIt;
+$("#case-text").onkeydown = e => { if (e.key === "Enter") logIt(); };
+$("#case-new").onclick = () => {
+  const title = $("#case-new-title").value.trim(); if (!title) return;
+  casePost({ op: "new", title, goal: $("#case-new-goal").value.trim() });
+  $("#case-new-title").value = ""; $("#case-new-goal").value = "";
 };
 
 refresh();

@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Read|Bash|mcp__.*",
+        "hooks": [{ "type": "command", "command": "$HOME/claude/agentdeck/bin/deck hook post-tool", "timeout": 15 }]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "$HOME/claude/agentdeck/bin/deck hook session-start", "timeout": 15 }]
+      }
+    ]
+  }
+}

@@ -55,7 +55,7 @@ def state():
                          "title": w["@title"] or w["window_name"], "state": w["@state"] or "none",
                          "cwd": r.get("cwd", w["pane_current_path"]), "session": r.get("session"),
                          "count": len(outputs.items(tab)) if tab != "home" else 0,
-                         "restart": w["@restart"] == "1"})
+                         "restart": w["@restart"] == "1", "case": w["@case"]})
     return {"tabs": tabs, "home": core.HOME, "running": core.running()}
 
 
@@ -257,6 +257,20 @@ class H(BaseHTTPRequestHandler):
             wid = core.window_of(tab) if tab not in ("", "home") else None
             v["restart"] = bool(wid and core.tmux("display", "-p", "-t", wid, "#{@restart}") == "1")
             return self.json(v)
+        if p == "/api/cases":
+            from . import cases
+            tab = q.get("tab", [""])[0]
+            r = core.registry().get(tab, {})
+            project = r.get("cwd") or core.HOME
+            linked = cases.of_tab(tab)[1]
+            cid = q.get("id", [None])[0]
+            out = {"project": project, "linked": linked, "cases": cases.list_cases(project)}
+            want = cid or linked
+            if want and cases.get(project, want):
+                out["case"] = cases.get(project, want)
+                out["timeline"] = cases.timeline(project, want)[-60:]
+                out["notes"] = cases.notes(project, want)[-6000:]
+            return self.json(out)
         if p == "/api/items":
             tab = q.get("tab", [""])[0]
             return self.json(outputs.items(tab) if re.fullmatch(r"[0-9a-f]{6}", tab) else [])
@@ -322,6 +336,37 @@ class H(BaseHTTPRequestHandler):
                 else:
                     return self.json({"error": "unknown op"}, 400)
             except (ValueError, OSError) as e:
+                return self.json({"error": str(e)}, 400)
+            return self.json({"ok": True})
+        if p == "/api/case":
+            from . import cases
+            tab = body.get("tab", "")
+            r = core.registry().get(tab, {})
+            project = r.get("cwd") or core.HOME
+            session = r.get("session")
+            op, cid = body.get("op"), body.get("id")
+            try:
+                if op == "new":
+                    title = (body.get("title") or "").strip()
+                    if not title:
+                        return self.json({"error": "give the case a title"}, 400)
+                    c = cases.create(project, title, body.get("goal", ""), bool(body.get("private")), session)
+                    if tab and tab != "home":
+                        cases.attach(tab, project, c["id"])
+                    return self.json({"ok": True, "id": c["id"]})
+                if not cid or not cases.get(project, cid):
+                    return self.json({"error": "no such case"}, 404)
+                if op == "link":
+                    cases.attach(tab, project, cid)
+                elif op == "log":
+                    cases.log(project, cid, body.get("kind", "note"), body.get("text", ""), session)
+                elif op == "status":
+                    cases.set_status(project, cid, body.get("status"), body.get("outcome"), session)
+                elif op == "private":
+                    cases.set_private(project, cid, bool(body.get("value")))
+                else:
+                    return self.json({"error": "unknown op"}, 400)
+            except ValueError as e:
                 return self.json({"error": str(e)}, 400)
             return self.json({"ok": True})
         if p == "/api/restart":

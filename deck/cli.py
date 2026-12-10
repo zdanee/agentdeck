@@ -5,6 +5,7 @@
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
+  deck case ...              cases of the project (deck case help)
   deck access [TAB]         who may read/edit what, for a tab (interactive; [access] on the bar)
   deck web [--open]         the web interface (prints the link with its token)
   deck stop                 stop the deck server (asks; every agent in it stops)
@@ -214,6 +215,107 @@ def cmd_web(a):
                          start_new_session=True)
 
 
+CASE_HELP = """deck case                          the tab's case: goal, status, recent timeline
+deck case new TITLE [--goal G] [--private]   open a case in this project and link it to the tab
+deck case open ID                  link an existing case of this project to the tab
+deck case log KIND TEXT            KIND: finding | decision | action | note
+deck case note TEXT                append to the case's notes.md
+deck case status STATUS [--outcome TEXT]     open | paused | solved | abandoned
+deck case private on|off           private: out of git and out of the knowledge base
+deck case list                     cases of this project
+deck case search WORDS             past cases across ~/claude (not private ones)
+deck case detach                   unlink the tab from its case"""
+
+
+def _opt(a, name, default=None):
+    if name in a:
+        i = a.index(name)
+        v = a[i + 1] if i + 1 < len(a) else ""
+        del a[i:i + 2]
+        return v
+    return default
+
+
+def cmd_case(a):
+    from . import cases
+    if a and a[0] == "ui":
+        from . import case_tui
+        return case_tui.main(a[1] if len(a) > 1 else None)
+    tab = core.current_tab()
+    reg = core.registry().get(tab or "", {})
+    project = reg.get("cwd") or os.getcwd()
+    session = reg.get("session")
+    p, cid = cases.of_tab(tab) if tab else (None, None)
+    sub = a[0] if a else "show"
+    rest = a[1:]
+    if sub in ("-h", "--help", "help"):
+        print(CASE_HELP)
+    elif sub == "show":
+        if not cid:
+            print("no case linked to this tab.  deck case new TITLE --goal TEXT  |  deck case list")
+        else:
+            print(cases.brief(p, cid))
+    elif sub == "new":
+        goal = _opt(rest, "--goal", "")
+        private = "--private" in rest
+        rest = [x for x in rest if x != "--private"]
+        if not rest:
+            die("deck case new TITLE [--goal G] [--private]")
+        c = cases.create(project, " ".join(rest), goal, private, session)
+        if tab and tab != "home":
+            cases.attach(tab, project, c["id"])
+        print(f"case {c['id']} opened in {project}" + (" and linked to this tab" if tab else ""))
+    elif sub == "open":
+        if not rest or not cases.get(project, rest[0]):
+            die("no such case in this project (deck case list)")
+        if not tab or tab == "home":
+            die("not inside a deck tab")
+        cases.attach(tab, project, rest[0])
+        print(cases.brief(project, rest[0]))
+    elif sub == "detach":
+        if tab:
+            cases.attach(tab, None, None)
+        print("unlinked")
+    elif sub in ("log", "note", "status", "private"):
+        if not cid:
+            die("no case linked to this tab (deck case new / deck case open)")
+        if sub == "log":
+            if len(rest) < 2:
+                die("deck case log finding|decision|action|note TEXT")
+            e = cases.log(p, cid, rest[0], " ".join(rest[1:]), session)
+            print(f"logged {e['kind']}")
+        elif sub == "note":
+            cases.append_notes(p, cid, " ".join(rest) if rest and rest != ["-"] else sys.stdin.read())
+            print("noted")
+        elif sub == "status":
+            outcome = _opt(rest, "--outcome")
+            if not rest:
+                die("deck case status open|paused|solved|abandoned [--outcome TEXT]")
+            cases.set_status(p, cid, rest[0], outcome, session)
+            print(f"status: {rest[0]}")
+        else:
+            cases.set_private(p, cid, (rest or ["on"])[0] in ("on", "yes", "1", "true"))
+            print("private" if cases.get(p, cid)["private"] else "not private")
+    elif sub == "list":
+        for c in cases.list_cases(project):
+            mark = "*" if c["id"] == cid else " "
+            print(f"{mark} {c['id']:44} {c['status']:9} {'private ' if c.get('private') else ''}{c['title']}")
+    elif sub == "search":
+        if not rest:
+            die("deck case search WORDS")
+        for h in cases.search(" ".join(rest), also=project):
+            c = h["case"]
+            print(f"## {c['title']}  ({c['status']})  {c['project']}::{c['id']}")
+            if c.get("goal"):
+                print(f"   goal: {c['goal']}")
+            if c.get("outcome"):
+                print(f"   outcome: {c['outcome']}")
+            for e in h["decisions"]:
+                print(f"   - [{e['kind']}] {e['text'][:200]}")
+    else:
+        die(CASE_HELP)
+
+
 def cmd_pane_agent(a):
     # the agent pane: run claude inside fish, keep the shell when it exits
     os.execvp("fish", ["fish", "-C", a[0]])
@@ -261,6 +363,11 @@ def main():
     elif c == "daemon":
         from . import daemon
         daemon.main()
+    elif c == "case":
+        cmd_case(rest)
+    elif c == "hook":
+        from . import hooks
+        hooks.main(rest[0] if rest else "")
     elif c == "access":
         # interactive only: the popup / a terminal (granting has no plain CLI on purpose)
         if not sys.stdin.isatty():

@@ -41,6 +41,7 @@
   <header>
     <span id="ctx-title">Context</span>
     <span class="spacer"></span>
+    <button id="case-btn" class="icon" title="case: what this tab works on, its timeline and notes">📁</button>
     <button id="acc-btn" class="icon" title="access: which folders this tab's agent may read / edit">🔒</button>
     <button id="ctx-open" class="icon" title="open on the desktop (3D: f3d window)">⤢</button>
     <button id="ctx-del" class="icon" title="delete this item">✕</button>
@@ -63,6 +64,24 @@
   </fieldset>
   <footer><span id="acc-note">Changes apply when the agent starts; restarting resumes its session.</span>
     <span class="spacer"></span><button id="acc-restart">Restart agent</button></footer>
+</dialog>
+
+<dialog id="cases">
+  <header><b id="cases-title">Cases</b><span class="spacer"></span><button class="icon" id="cases-x">✕</button></header>
+  <div class="cases-body">
+    <div id="cases-list"></div>
+    <div id="case-detail">
+      <div id="case-head"></div>
+      <div id="case-tl"></div>
+      <div class="case-log"><select id="case-kind"><option>decision</option><option>finding</option><option>action</option><option>note</option></select>
+        <input id="case-text" placeholder="log to this case…"><button id="case-logbtn">Log</button></div>
+      <div class="case-acts"><button id="case-link" class="primary">Link to this tab</button>
+        <button data-st="solved">Solved</button><button data-st="paused">Pause</button><button data-st="open">Reopen</button>
+        <label class="chk"><input type="checkbox" id="case-private"> private</label></div>
+    </div>
+  </div>
+  <footer><input id="case-new-title" placeholder="new case title"><input id="case-new-goal" placeholder="goal (optional)">
+    <button id="case-new" class="primary">New case</button></footer>
 </dialog>
 
 <script type="module" src="/static/app.js"></script>
