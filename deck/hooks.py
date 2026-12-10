@@ -102,7 +102,38 @@ def session_start(ev, tab):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ctx}}))
 
 
+def statusline(raw):
+    """record what Claude Code reports (limits, context, cost) and print a short status line"""
+    ev = json.loads(raw)
+    sid = ev.get("session_id") or "unknown"
+    d = os.path.join(core.STATE, "usage")
+    os.makedirs(d, exist_ok=True)
+    ev["_seen"] = time.time()
+    tmp = os.path.join(d, f".{sid}.json.new")
+    with open(tmp, "w") as f:
+        json.dump(ev, f)
+    os.replace(tmp, os.path.join(d, f"{sid}.json"))
+    from . import usage
+    usage.record_sample(ev)
+    rl = ev.get("rate_limits") or {}
+    parts = [ev.get("model", {}).get("display_name", "")]
+    cw = ev.get("context_window") or {}
+    if cw.get("used_percentage") is not None:
+        parts.append(f"ctx {cw['used_percentage']}%")
+    if rl.get("five_hour"):
+        parts.append(f"5h {rl['five_hour'].get('used_percentage', 0):.0f}%")
+    if rl.get("seven_day"):
+        parts.append(f"wk {rl['seven_day'].get('used_percentage', 0):.0f}%")
+    print(" · ".join(p for p in parts if p))
+
+
 def main(which):
+    if which == "statusline":       # no DECK_TAB needed, and it must always print
+        try:
+            statusline(sys.stdin.read())
+        except Exception as e:
+            print("deck")
+        return
     try:
         tab = os.environ.get("DECK_TAB")
         if not tab:

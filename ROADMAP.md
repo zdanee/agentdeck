@@ -1,6 +1,6 @@
 # Agent Deck roadmap
 
-Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images
+Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images · F usage and limits
 
 ## Phase 4: cases (done)
 Case files inside each project (`<project>/.deck/cases/<id>/`): goal, status, timeline
@@ -36,7 +36,7 @@ or unclear steps escalate to the user (the tab turns amber, notification). Every
 logged in the case timeline. Interacts with Claude Code's own auto mode: the overseer adds
 project-specific rules on top, it does not loosen them.
 
-### F. Usage and limits
+### F. Usage and limits (done)
 Dashboard view: 5-hour and weekly limit use with reset times, each open session's share,
 and an ETA ("at this pace you run out 40 min before the reset" / "in the green").
 Warn when the weekly pace is too fast.

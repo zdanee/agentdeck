@@ -300,5 +300,37 @@ $("#case-new").onclick = () => {
   $("#case-new-title").value = ""; $("#case-new-goal").value = "";
 };
 
+// ---------------------------------------------------------------- usage
+let usageRep = null;
+const pctBar = (pct, st, mark) => `<div class="ubar u-${st}"><i style="width:${Math.min(100, pct)}%"></i>${mark != null ? `<b style="left:${Math.min(100, mark)}%" title="even pace"></b>` : ""}</div>`;
+async function loadUsage() {
+  try { usageRep = await (await fetch("/api/usage")).json(); } catch { return; }
+  const r = usageRep, h = r.five_hour, w = r.seven_day, m = $("#usage-mini");
+  if (!h && !w) { m.innerHTML = ""; return; }
+  m.innerHTML = (h ? `<div class="urow"><span>5-hour ${h.pct.toFixed(0)}%</span><span>resets ${h.reset_in_text}</span></div>${pctBar(h.pct, h.status)}` : "")
+    + (w ? `<div class="urow"><span>weekly ${w.pct.toFixed(0)}%</span><span>resets ${w.reset_in_text}</span></div>${pctBar(w.pct, w.status, w.even_pct)}` : "");
+  if ($("#usage").open) renderUsage();
+}
+function renderUsage() {
+  const r = usageRep; if (!r) return;
+  const h = r.five_hour, w = r.seven_day;
+  let html = "";
+  if (h) html += `<div class="urow"><span><b>5-hour window</b> ${h.pct.toFixed(0)}%</span><span>resets in ${h.reset_in_text}</span></div>${pctBar(h.pct, h.status)}
+    <div style="color:var(--dim)">pace ${h.rate_per_hour.toFixed(0)}%/h${h.eta_text ? ` · at this pace 100% in ${h.eta_text}` : ""} · ${h.status === "green" ? "in the green: lasts until the reset" : "runs out before the reset"}</div><br>`;
+  if (w) html += `<div class="urow"><span><b>Weekly</b> ${w.pct.toFixed(0)}%</span><span>resets in ${w.reset_in_text}</span></div>${pctBar(w.pct, w.status, w.even_pct)}
+    <div style="color:var(--dim)">an even pace would be ${w.even_pct.toFixed(0)}% now (white mark) · at this pace ${w.projected.toFixed(0)}% by the reset</div>`;
+  html += r.warnings.map(x => `<div class="warn">⚠ ${esc(x)}</div>`).join("");
+  if (r.age > 600) html += `<div style="color:var(--dim);margin-top:6px">limits as of ${Math.round(r.age / 60)} min ago (they come from the last active deck tab)</div>`;
+  const mx = Math.max(...r.sessions.map(s => s.share5), 0.01);
+  html += `<table><thead><tr><th>Session</th><th class="n">5-hour</th><th class="n">week</th></tr></thead><tbody>` +
+    r.sessions.map(s => `<tr><td>${s.live ? "● " : ""}${esc(s.title)}${s.tab ? ` <span style="color:var(--dim)">(tab)</span>` : ""}</td>
+      <td class="n"><span class="sh" style="width:${Math.round(40 * s.share5 / mx)}px"></span>${(s.share5 * 100).toFixed(1)}%</td><td class="n">${(s.share7 * 100).toFixed(1)}%</td></tr>`).join("") +
+    `</tbody></table><div style="color:var(--dim);margin-top:8px;font-size:12px">Shares are estimates from the transcripts (token use × calibrated price); the percentages above are what Claude reports.</div>`;
+  $("#usage-body").innerHTML = html;
+}
+$("#usage-mini").onclick = () => { $("#usage").showModal(); renderUsage(); };
+$("#usage-x").onclick = () => $("#usage").close();
+loadUsage(); setInterval(loadUsage, 30000);
+
 refresh();
 setInterval(refresh, 2000);

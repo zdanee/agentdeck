@@ -271,6 +271,9 @@ class H(BaseHTTPRequestHandler):
                 out["timeline"] = cases.timeline(project, want)[-60:]
                 out["notes"] = cases.notes(project, want)[-6000:]
             return self.json(out)
+        if p == "/api/usage":
+            from . import usage
+            return self.json(usage.report())
         if p == "/api/items":
             tab = q.get("tab", [""])[0]
             return self.json(outputs.items(tab) if re.fullmatch(r"[0-9a-f]{6}", tab) else [])

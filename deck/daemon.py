@@ -1,7 +1,7 @@
 """keeps the tab bar honest: every 2 s it finds the claude session in each tab's agent pane,
 sets the tab's state dot and title, and records it in tabs.json (for deck restore).
 a tab that starts waiting for permission while you look elsewhere gives a desktop notification."""
-import subprocess, time
+import os, subprocess, time
 
 from . import claude, core
 
@@ -67,9 +67,49 @@ def _tick(prev, live, spid, reg):
     return {"_young": young, **states}
 
 
+def usage_tick(state):
+    """every 30 s: the usage line on the bar, notifications when the pace is too fast"""
+    from . import usage
+    rep = usage.report()
+    core.tmux("set", "-g", "@usage", usage.short_line(rep))
+    sent = core.load(os.path.join(usage.USAGE, "notified.json"), {})
+    msgs = []
+    h, w = rep["five_hour"], rep["seven_day"]
+    if h:
+        key = f"h5:{h['resets_at']}"
+        for th in (80, 90, 95):
+            if h["pct"] >= th and sent.get(f"{key}:{th}") is None:
+                sent[f"{key}:{th}"] = 1
+                msgs.append(f"5-hour limit at {h['pct']:.0f}%, resets in {h['reset_in_text']}")
+        if h["status"] != "green" and sent.get(f"{key}:pace") is None:
+            sent[f"{key}:pace"] = 1
+            msgs.append(rep["warnings"][0])
+    if w:
+        day = time.strftime("%Y-%m-%d")
+        if w["status"] != "green" and sent.get(f"d7:{day}") is None:
+            sent[f"d7:{day}"] = 1
+            msgs.append([m for m in rep["warnings"] if m.startswith("weekly")][0])
+        for th in (80, 90):
+            if w["pct"] >= th and sent.get(f"d7:{w['resets_at']}:{th}") is None:
+                sent[f"d7:{w['resets_at']}:{th}"] = 1
+                msgs.append(f"weekly limit at {w['pct']:.0f}%, resets in {w['reset_in_text']}")
+    for m in msgs[:2]:
+        subprocess.Popen(["notify-send", "-a", "Agent Deck", "-i", "dialog-warning", "Claude usage", m],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if msgs:
+        core.save(os.path.join(usage.USAGE, "notified.json"), dict(list(sent.items())[-200:]))
+
+
 def main():
     prev = {}
+    last_usage = 0
     while True:
+        if time.time() - last_usage > 30:
+            last_usage = time.time()
+            try:
+                usage_tick(prev)
+            except Exception as e:
+                print("usage:", e, flush=True)
         try:
             prev = tick(prev)
         except Exception as e:      # keep going; a tab may vanish mid-tick

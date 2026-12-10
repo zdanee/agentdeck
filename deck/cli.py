@@ -5,6 +5,7 @@
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
+  deck usage                5-hour / weekly limits, pace, and each session's share
   deck case ...              cases of the project (deck case help)
   deck access [TAB]         who may read/edit what, for a tab (interactive; [access] on the bar)
   deck web [--open]         the web interface (prints the link with its token)
@@ -316,6 +317,36 @@ def cmd_case(a):
         die(CASE_HELP)
 
 
+def cmd_usage(a):
+    from . import usage
+    r = usage.report()
+    out = []
+    bar = lambda p, w=40: "█" * round(w * min(p, 100) / 100) + "░" * (w - round(w * min(p, 100) / 100))
+    if r["five_hour"]:
+        h = r["five_hour"]
+        out.append(f"5-hour  {bar(h['pct'])} {h['pct']:3.0f}%   resets in {h['reset_in_text']}")
+        out.append(f"        pace {h['rate_per_hour']:.0f}%/h" + (f", 100% in {h['eta_text']}" if h["eta_text"] else "")
+                   + f"   [{h['status']}]")
+    if r["seven_day"]:
+        w = r["seven_day"]
+        out.append(f"weekly  {bar(w['pct'])} {w['pct']:3.0f}%   resets in {w['reset_in_text']}")
+        out.append(f"        even pace now {w['even_pct']:.0f}%, at this pace {w['projected']:.0f}% by the reset   [{w['status']}]")
+    if not r["five_hour"] and not r["seven_day"]:
+        out.append("no limit data yet: it comes from the status line of deck tabs (send a message in one)")
+    elif r["age"] and r["age"] > 600:
+        out.append(f"(limits as of {int(r['age'] // 60)} min ago, from the last active deck tab)")
+    for wmsg in r["warnings"]:
+        out.append("! " + wmsg)
+    out.append("")
+    out.append(f"{'5h':>6} {'week':>6}  session (share of estimated cost in the window)")
+    for s in r["sessions"][:14]:
+        mark = "●" if s["live"] else " "
+        out.append(f"{s['share5'] * 100:5.1f}% {s['share7'] * 100:5.1f}%  {mark} {s['title'][:52]}")
+    print("\n".join(out))
+    if "--wait" in a:
+        input("\n[Enter] close")
+
+
 def cmd_pane_agent(a):
     # the agent pane: run claude inside fish, keep the shell when it exits
     os.execvp("fish", ["fish", "-C", a[0]])
@@ -363,6 +394,8 @@ def main():
     elif c == "daemon":
         from . import daemon
         daemon.main()
+    elif c == "usage":
+        cmd_usage(rest)
     elif c == "case":
         cmd_case(rest)
     elif c == "hook":

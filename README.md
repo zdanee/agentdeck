@@ -34,6 +34,13 @@ Hooks (conf/claude-settings.json, passed with `claude --settings`, so deck tabs 
 Reads, receives from tools (screenshots) or just wrote with a shell command appear in the context pane.
 Hook errors go to ~/claude/.deck/hook-errors.log; hooks never block the agent.
 
+Usage (roadmap F): deck tabs have a status line (model · context · 5h · week) that also records
+Claude Code's rate_limits (5-hour / weekly used % and reset times) in ~/claude/.deck/usage/.
+`deck usage`, the usage figures on the top bar (click), and the web sidebar show both limits, the pace
+(ETA to 100 % vs. the reset; weekly vs. an even pace) and each session's share, estimated from
+transcript token use × a per-model price calibrated from the transcripts' cost-state. The daemon
+notifies at 80/90/95 % and when the pace would run a limit out before its reset (once per window/day).
+
 Keys: F1 home, F2 access, F3 case, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
 

@@ -28,6 +28,7 @@
     <label>Session <select id="new-resume"><option value="">new session</option></select></label>
     <div class="row"><button id="new-go" class="primary">Open</button><button id="new-cancel">Cancel</button></div>
   </div>
+  <div id="usage-mini" title="Claude usage: click for details"></div>
   <footer>F1 home · F5/F6 tabs · F11 zoom pane<br>drag borders to resize</footer>
 </aside>
 
@@ -64,6 +65,11 @@
   </fieldset>
   <footer><span id="acc-note">Changes apply when the agent starts; restarting resumes its session.</span>
     <span class="spacer"></span><button id="acc-restart">Restart agent</button></footer>
+</dialog>
+
+<dialog id="usage">
+  <header><b>Claude usage</b><span class="spacer"></span><button class="icon" id="usage-x">✕</button></header>
+  <div id="usage-body"></div>
 </dialog>
 
 <dialog id="cases">
