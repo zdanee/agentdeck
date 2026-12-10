@@ -74,7 +74,11 @@ def snapshot():
         lines = capture(pane) if pane else []
         st = w["@state"] or "none"
         q = question(lines) if st == "waiting" else None
+        from . import autopilot
+        ap = core.tmux("display", "-p", "-t", w["window_id"], "#{@autopilot}") == "1"
+        last = [e for e in autopilot.history(tab, 20) if e.get("decision")][-1:] if ap else []
         out.append({"id": tab, "wid": w["window_id"], "title": w["@title"], "state": st,
+                    "autopilot": ap, "autopilot_last": last[0] if last else None,
                     "cwd": reg.get(tab, {}).get("cwd", w["pane_current_path"]), "case": w["@case"],
                     "question": q, "tail": tail(lines, 4)})
     order = {"waiting": 0, "busy": 1, "starting": 2, "idle": 3}

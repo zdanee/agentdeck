@@ -1,6 +1,6 @@
 # Agent Deck roadmap
 
-Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images · F usage and limits · A overview with answers · B pop out / push back
+Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images · F usage and limits · A overview with answers · B pop out / push back · E autopilot
 
 ## Phase 4: cases (done)
 Case files inside each project (`<project>/.deck/cases/<id>/`): goal, status, timeline
@@ -29,7 +29,7 @@ phone, and show which tabs are remote-reachable.
 Bring over the Dr w(AI)tson setup: OpenCode (BigPickle) as a peer agent a session can call,
 and a small local model (llama.cpp) for offline / cheap subtasks. Tabs can run OpenCode too.
 
-### E. Autopilot (overseer)
+### E. Autopilot (overseer) (done)
 An overseer session watches a sub-session and approves routine steps through a PreToolUse
 hook (like the Dr w(AI)tson policy hook), with a policy per project. Destructive, outward-facing
 or unclear steps escalate to the user (the tab turns amber, notification). Every decision is

@@ -160,3 +160,6 @@ dialog#usage::backdrop { background: #0008 }
 #ov-entry { position: relative } #ov-entry:hover .x { visibility: visible }
 body.solo aside, body.solo #ctx-handle { display: none }
 body.solo-ov #ctx, body.solo-ov #ctx-mini { display: none }
+
+.card .ap { opacity: .45 } .card.auto .ap { opacity: 1; color: var(--blue); background: #1d3a55 }
+.card .apl { font-size: 11.5px; color: #7cc4ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .card .apl:empty { display: none }

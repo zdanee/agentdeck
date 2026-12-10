@@ -388,6 +388,16 @@ class H(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.json({"error": str(e)}, 409)
             return self.json({"ok": True})
+        if p == "/api/autopilot":
+            from . import autopilot
+            tab = body.get("tab", "")
+            if not re.fullmatch(r"[0-9a-f]{6}", tab):
+                return self.json({"error": "no such tab"}, 400)
+            try:
+                autopilot.set_enabled(tab, bool(body.get("on")))
+            except ValueError as e:
+                return self.json({"error": str(e)}, 400)
+            return self.json({"ok": True})
         if p in ("/api/pop", "/api/back"):
             tab = body.get("tab", "")
             if not re.fullmatch(r"[0-9a-f]{6}", tab):

@@ -22,7 +22,8 @@ class OverviewApp(App):
     #msg { margin: 0; }
     #help { height: 1; color: $text-muted; padding: 0 1; }
     """
-    BINDINGS = [Binding("escape", "esc", "cancel prompt / close"), Binding("o", "open", "open tab")]
+    BINDINGS = [Binding("escape", "esc", "cancel prompt / close"), Binding("o", "open", "open tab"),
+                Binding("a", "autopilot", "autopilot on/off")]
 
     def compose(self) -> ComposeResult:
         with Horizontal():
@@ -32,7 +33,7 @@ class OverviewApp(App):
                 with VerticalScroll(id="tail"):
                     yield Static(id="tailtext")
                 yield Input(placeholder="message to this agent, Enter sends", id="msg")
-        yield Label("1-9 answer · Esc cancel the prompt (twice: close) · o open the tab · Tab to the message box", id="help")
+        yield Label("1-9 answer · Esc cancel the prompt (twice: close) · o open the tab · a autopilot · Tab to the message box", id="help")
 
     def on_mount(self):
         self.theme = "textual-dark"
@@ -50,7 +51,8 @@ class OverviewApp(App):
         lv.clear()
         for c in self.cards:
             style = "bold black on dark_orange" if c["state"] == "waiting" else ("green" if c["state"] == "busy" else "")
-            lv.append(ListItem(Label(Text(f"{DOT.get(c['state'], '?')} {c['title'][:34]}", style=style)), name=c["id"]))
+            lv.append(ListItem(Label(Text(f"{DOT.get(c['state'], '?')} {'✈ ' if c['autopilot'] else ''}{c['title'][:32]}",
+                                          style=style)), name=c["id"]))
         if self.cards:
             lv.index = min(idx, len(self.cards) - 1)
             self.show(self.cards[lv.index])
@@ -70,7 +72,11 @@ class OverviewApp(App):
             q.remove_class("none")
         else:
             q.add_class("none")
-        self.query_one("#tailtext", Static).update("\n".join(c["tail"]) or "(nothing yet)")
+        ap = ""
+        if c["autopilot"]:
+            al = c["autopilot_last"]
+            ap = "✈ autopilot on" + (f" · last: {al['decision']} {al['what'][:60]} ({al['reason'][:60]})" if al else "") + "\n\n"
+        self.query_one("#tailtext", Static).update(ap + ("\n".join(c["tail"]) or "(nothing yet)"))
         self.query_one("#tail").border_title = f"{c['title']}  ·  {c['state']}"
 
     def on_list_view_highlighted(self, ev):
@@ -107,6 +113,14 @@ class OverviewApp(App):
             self.notify("Esc sent to the agent")
             return
         self.exit()
+
+    def action_autopilot(self):
+        if self.focused is self.query_one("#msg") or not self.sel:
+            return
+        from . import autopilot
+        autopilot.set_enabled(self.sel["id"], not self.sel["autopilot"])
+        self.notify(f"autopilot {'off' if self.sel['autopilot'] else 'on'} for {self.sel['title'][:30]}")
+        self.refresh_cards()
 
     def action_open(self):
         if self.sel:

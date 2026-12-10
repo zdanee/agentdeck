@@ -141,6 +141,9 @@ def main(which):
         ev = json.load(sys.stdin)
         if which == "post-tool":
             post_tool(ev, tab)
+        elif which == "pre-tool":
+            from . import autopilot
+            autopilot.hook(ev, tab)
         elif which == "session-start":
             session_start(ev, tab)
     except Exception as e:          # a hook must never break the agent

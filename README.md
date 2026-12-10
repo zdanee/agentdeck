@@ -53,6 +53,18 @@ overview in its own terminal window. Web: ⧉ on a tab row = its own browser win
 then shows it only as "in its own browser window"), 🖥 = the desktop pop-out, ⧉ on Overview = the
 overview in its own window.
 
+Autopilot (roadmap E): ✈ on an overview card, `a` in the overview popup, or `deck autopilot on|off|log`
+(interactive only: an agent cannot switch on its own overseer). A PreToolUse hook (deck/autopilot.py):
+- always hands to you (Claude Code's own prompt, even in auto mode): rm -r/-f, sudo, git push/reset --hard/
+  rebase, gh, curl|sh and uploads, ssh/scp, systemctl, kill, package installs, the deck's own controls,
+  .claude/.deck files, reads in blocked places, writes outside the project or into .git/.deck/.claude,
+  outward-facing MCP tools (send/post/delete...), plus regexes in <project>/.deck/autopilot.json "escalate"
+- approves (only when the tab is NOT in auto mode - there auto mode's classifier stays in charge):
+  reads, edits inside the project, read-only/build/test commands, project "approve" regexes
+- asks a judge for the rest: `claude -p --tools "" --model haiku` with the case goal; unsure/error = you.
+Log: ~/claude/.deck/tabs/<id>/autopilot.jsonl; escalations and judge approvals also go to the case.
+Tabs started before this need "Restart agent" (or a new tab) to load the hook.
+
 Keys: F1 home, F2 access, F3 case, F4 overview, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
 

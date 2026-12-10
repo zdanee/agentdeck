@@ -5,6 +5,7 @@
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
+  deck autopilot on|off|log [TAB]   an overseer approves routine steps, asks you for the rest
   deck pop [TAB] / back [TAB]   a tab in its own terminal window (gone from the main bar) / back
   deck overview             all tabs at a glance; answer waiting ones (F4, [▦] on the bar)
   deck usage                5-hour / weekly limits, pace, and each session's share
@@ -401,6 +402,20 @@ def main():
     elif c == "daemon":
         from . import daemon
         daemon.main()
+    elif c == "autopilot":
+        # interactive only, like access: an agent must not switch on its own overseer
+        if not sys.stdin.isatty():
+            die("deck autopilot is interactive (overview: a, web: ✈ on the card)")
+        from . import autopilot
+        tab = (rest[1] if len(rest) > 1 else None) or core.current_tab()
+        if not rest or rest[0] not in ("on", "off", "log"):
+            die("deck autopilot on|off|log [TAB]")
+        if rest[0] == "log":
+            for e in autopilot.history(tab, 30):
+                print(f"{e['time']}  {e.get('decision', e.get('event', '')):5} {e.get('by', ''):5} {e.get('what', '')[:70]}  {e.get('reason', '')[:60]}")
+        else:
+            autopilot.set_enabled(tab, rest[0] == "on")
+            print(f"autopilot {rest[0]}")
     elif c in ("pop", "back"):
         tab = rest[0] if rest else core.current_tab()
         if not tab or tab == "home":

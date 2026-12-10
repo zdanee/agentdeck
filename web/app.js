@@ -381,10 +381,17 @@ async function loadOverview() {
     let el = cards.get(c.id);
     if (!el) {
       el = document.createElement("div"); el.className = "card";
-      el.innerHTML = `<div class="hd"><span class="d"></span><span class="t"></span><button class="icon open" title="open this tab">↗</button></div>
-        <div class="sub"></div><div class="qbox"></div><pre class="tail"></pre>
+      el.innerHTML = `<div class="hd"><span class="d"></span><span class="t"></span>
+        <button class="icon ap" title="autopilot: an overseer approves routine steps and asks you for the rest">✈</button>
+        <button class="icon open" title="open this tab">↗</button></div>
+        <div class="sub"></div><div class="apl"></div><div class="qbox"></div><pre class="tail"></pre>
         <div class="send"><textarea placeholder="send a message to this agent (Ctrl+Enter)"></textarea><button>Send</button></div>`;
       el.querySelector(".open").onclick = () => select(c.wid);
+      el.querySelector(".ap").onclick = async () => {
+        const on = !el.classList.contains("auto");
+        if (on && !confirm("Autopilot for this tab: an overseer approves routine steps (reads, edits in the project, builds, tests) and asks you for everything risky. Continue?")) return;
+        const r = await post("/api/autopilot", { tab: c.id, on }); if (r.error) alert(r.error); loadOverview();
+      };
       const ta = el.querySelector("textarea"), go = async () => {
         const text = ta.value.trim(); if (!text) return;
         const r = await post("/api/prompt", { tab: c.id, text });
@@ -394,7 +401,9 @@ async function loadOverview() {
       ta.onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } };
       box.appendChild(el); cards.set(c.id, el);
     }
-    el.className = `card ${c.state}`;
+    el.className = `card ${c.state}${c.autopilot ? " auto" : ""}`;
+    const al = c.autopilot_last;
+    el.querySelector(".apl").textContent = c.autopilot ? (al ? `✈ ${al.decision === "allow" ? "approved" : al.decision === "ask" ? "asked you" : "left to auto mode"}: ${al.what} — ${al.reason}` : "✈ autopilot on") : "";
     box.appendChild(el);   // keep the server's order: waiting first
     el.querySelector(".d").textContent = DOT[c.state] || "?";
     el.querySelector(".t").textContent = c.title;
