@@ -92,6 +92,12 @@ the overview / notification center, the highlight is moved and checked before En
 screen = busy. `deck peer [--local] "PROMPT"`: a read-only one-shot second opinion for Claude
 (OpenCode plan agent; asks are auto-rejected; private cases refuse the cloud; two levels max).
 
+Claude remote (roadmap C): ☁ on an overview card (web), r in the overview popup, or
+`deck remote on|off` (interactive only) restarts the tab's Claude with its conversation and
+`--remote-control <tab title>`: it then also shows up in claude.ai/code and the Claude app. The bar
+shows ☁; the daemon stores the session link (cards show "open in claude.ai"). Not for OpenCode tabs
+or tabs that show a background job (type /remote-control there).
+
 Overview: Esc / q / ✕ close; x sends Esc to the selected agent's prompt.
 
 Keys: F1 home, F2 access, F3 case, F4 overview, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.

@@ -25,7 +25,7 @@ class OverviewApp(App):
     """
     BINDINGS = [Binding("escape", "close", "close"), Binding("q", "close", "close"),
                 Binding("x", "esc", "send Esc to the agent"), Binding("o", "open", "open tab"),
-                Binding("a", "autopilot", "autopilot on/off")]
+                Binding("a", "autopilot", "autopilot on/off"), Binding("r", "remote", "remote control on/off")]
 
     def compose(self) -> ComposeResult:
         with Horizontal():
@@ -36,7 +36,7 @@ class OverviewApp(App):
                     yield Static(id="tailtext")
                 yield Input(placeholder="message to this agent, Enter sends", id="msg")
         with Horizontal(id="foot"):
-            yield Label("1-9 answer · x cancel the agent's prompt (Esc to it) · o open the tab · a autopilot · "
+            yield Label("1-9 answer · x cancel the agent's prompt (Esc to it) · o open the tab · a autopilot · r remote control · "
                         "Tab to the message box · Esc / q close", id="help")
             yield Button("✕ close", id="close", compact=True, variant="error")
 
@@ -57,7 +57,7 @@ class OverviewApp(App):
         for c in self.cards:
             style = "bold black on dark_orange" if c["state"] == "waiting" else ("green" if c["state"] == "busy" else "")
             t = Text("▌", style=c.get("color") or "white")
-            t.append(f"{DOT.get(c['state'], '?')} {'✈ ' if c['autopilot'] else ''}{c['title'][:32]}",
+            t.append(f"{DOT.get(c['state'], '?')} {'✈ ' if c['autopilot'] else ''}{'☁ ' if c.get('remote') else ''}{c['title'][:32]}",
                      style=style or (c.get("color") or ""))
             lv.append(ListItem(Label(t), name=c["id"]))
         if self.cards:
@@ -80,9 +80,11 @@ class OverviewApp(App):
         else:
             q.add_class("none")
         ap = ""
+        if c.get("remote"):
+            ap += f"☁ Remote Control: {c.get('remote_url') or 'starting…'}\n"
         if c["autopilot"]:
             al = c["autopilot_last"]
-            ap = "✈ autopilot on" + (f" · last: {al['decision']} {al['what'][:60]} ({al['reason'][:60]})" if al else "") + "\n\n"
+            ap += "✈ autopilot on" + (f" · last: {al['decision']} {al['what'][:60]} ({al['reason'][:60]})" if al else "") + "\n\n"
         self.query_one("#tailtext", Static).update(ap + ("\n".join(c["tail"]) or "(nothing yet)"))
         self.query_one("#tail").border_title = f"{c['title']}  ·  {c['state']}"
 
@@ -137,6 +139,17 @@ class OverviewApp(App):
         from . import autopilot
         autopilot.set_enabled(self.sel["id"], not self.sel["autopilot"])
         self.notify(f"autopilot {'off' if self.sel['autopilot'] else 'on'} for {self.sel['title'][:30]}")
+        self.refresh_cards()
+
+    def action_remote(self):
+        if self.focused is self.query_one("#msg") or not self.sel:
+            return
+        from . import remote
+        try:
+            remote.set_enabled(self.sel["id"], not self.sel["remote"])
+            self.notify(f"Remote Control {'off' if self.sel['remote'] else 'on'}: the agent restarts")
+        except ValueError as e:
+            self.notify(str(e), severity="warning")
         self.refresh_cards()
 
     def action_open(self):

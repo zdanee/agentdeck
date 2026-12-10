@@ -128,6 +128,7 @@ def snapshot():
         ap = core.tmux("display", "-p", "-t", w["window_id"], "#{@autopilot}") == "1"
         last = [e for e in autopilot.history(tab, 20) if e.get("decision")][-1:] if ap else []
         out.append({"id": tab, "wid": w["window_id"], "title": w["@title"], "state": st, "color": w["@color"],
+                    "remote": bool(reg.get(tab, {}).get("remote")), "remote_url": reg.get(tab, {}).get("remote_url"), "agent": reg.get(tab, {}).get("agent", "claude"),
                     "autopilot": ap, "autopilot_last": last[0] if last else None,
                     "cwd": reg.get(tab, {}).get("cwd", w["pane_current_path"]), "case": w["@case"],
                     "question": q, "tail": tail(lines, 4)})

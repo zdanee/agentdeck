@@ -180,7 +180,7 @@ def opencode_bin():
     return shutil.which("opencode") or os.path.expanduser("~/.opencode/bin/opencode")
 
 
-def agent_cmd(resume=None, extra=None, agent="claude"):
+def agent_cmd(resume=None, extra=None, agent="claude", remote=None):
     if agent in ("opencode", "local"):
         cmd = f"env OPENCODE_CONFIG={shlex.quote(OPENCODE_CONF)} {shlex.quote(opencode_bin())}"
         if agent == "local":
@@ -191,6 +191,8 @@ def agent_cmd(resume=None, extra=None, agent="claude"):
     cmd = "claude" + (f" --resume {shlex.quote(resume)}" if resume else "")
     cmd += " --append-system-prompt " + shlex.quote(PROMPT)
     cmd += " --settings " + shlex.quote(os.path.join(CODE, "conf", "claude-settings.json"))
+    if remote:     # Remote Control: the session also shows in claude.ai/code and the Claude app
+        cmd += " --remote-control " + shlex.quote(remote[:60])
     if extra:
         cmd += " " + " ".join(shlex.quote(a) for a in extra)
     return cmd
@@ -235,7 +237,9 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     kind = agent if agent in AGENTS else "claude"
     if resume and kind == "claude" and not resumable(cwd, resume):
         resume = None
-    agent = f"{DECK} pane-agent {shlex.quote(agent_cmd(resume, extra, kind))}"
+    prev = registry().get(tab, {})
+    remote = (title or prev.get("title") or os.path.basename(cwd)) if prev.get("remote") and kind == "claude" else None
+    agent = f"{DECK} pane-agent {shlex.quote(agent_cmd(resume, extra, kind, remote))}"
     name = (title or os.path.basename(cwd))[:24]
     wid = tmux("new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"{MAIN}:",
                "-n", name, "-c", cwd, *env, agent, check=True)
@@ -243,6 +247,8 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     tmux("set", "-w", "-t", wid, "@title", title or os.path.basename(cwd))
     tmux("set", "-w", "-t", wid, "@state", "starting")
     tmux("set", "-w", "-t", wid, "@agent", kind)
+    if remote:
+        tmux("set", "-w", "-t", wid, "@remote", "1")
     color = registry().get(tab, {}).get("color") or pick_color()
     apply_color(wid, color)
     if case:
@@ -264,7 +270,7 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     tmux("select-pane", "-t", shell, "-T", "shell")
     tmux("select-pane", "-t", agent_pane)
     with registry_lock() as reg:
-        reg[tab] = {"cwd": cwd, "session": resume, "title": title, "case": case, "opened": now(), "color": color, "agent": kind,
+        reg[tab] = {"cwd": cwd, "session": resume, "title": title, "case": case, "opened": now(), "color": color, "agent": kind, "remote": bool(remote),
                     "server": tmux("display", "-p", "#{pid}")}
     if select:
         tmux("select-window", "-t", wid)

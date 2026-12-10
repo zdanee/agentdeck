@@ -21,7 +21,7 @@ A button on a tab (and on the dashboard) opens it in its own terminal window, at
 to that one tab only, and hides it from the main bar while out (no duplicates). Push back
 closes that window and returns the tab. Same for the web: open a tab in its own browser window.
 
-### C. Claude remote
+### C. Claude remote (done)
 Start or switch tabs with Remote Control so a session can be continued from claude.ai or the
 phone, and show which tabs are remote-reachable.
 

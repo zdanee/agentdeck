@@ -176,3 +176,4 @@ body.solo-ov #ctx, body.solo-ov #ctx-mini { display: none }
 .note .opts { display: flex; flex-wrap: wrap; gap: 6px } .note .opts:empty { display: none }
 .note .send { display: flex; gap: 6px } .note textarea { flex: 1; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel2);
   border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; resize: vertical; min-height: 30px; height: 30px }
+.card .rc { opacity: .45 } .card.remote .rc { opacity: 1; color: #7cc4ff; background: #1d3a55 }

@@ -416,11 +416,17 @@ async function loadOverview() {
     if (!el) {
       el = document.createElement("div"); el.className = "card";
       el.innerHTML = `<div class="hd"><span class="d"></span><span class="t"></span>
+        <button class="icon rc" title="Claude Remote Control: also reach this session from claude.ai/code and the Claude app (the agent restarts, the conversation stays)">☁</button>
         <button class="icon ap" title="autopilot: an overseer approves routine steps and asks you for the rest">✈</button>
         <button class="icon open" title="open this tab">↗</button></div>
         <div class="sub"></div><div class="apl"></div><div class="qbox"></div><pre class="tail"></pre>
         <div class="send"><textarea placeholder="send a message to this agent (Ctrl+Enter)"></textarea><button>Send</button></div>`;
       el.querySelector(".open").onclick = () => select(c.wid);
+      el.querySelector(".rc").onclick = async () => {
+        const on = !el.classList.contains("remote");
+        if (on && !confirm("Remote Control for this tab: the agent restarts (the conversation stays) and the session also shows up in claude.ai/code and the Claude app, under your account. Continue?")) return;
+        const r = await post("/api/remote", { tab: c.id, on }); if (r.error) alert(r.error); loadOverview();
+      };
       el.querySelector(".ap").onclick = async () => {
         const on = !el.classList.contains("auto");
         if (on && !confirm("Autopilot for this tab: an overseer approves routine steps (reads, edits in the project, builds, tests) and asks you for everything risky. Continue?")) return;
@@ -435,14 +441,16 @@ async function loadOverview() {
       ta.onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } };
       box.appendChild(el); cards.set(c.id, el);
     }
-    el.className = `card ${c.state}${c.autopilot ? " auto" : ""}`;
+    el.className = `card ${c.state}${c.autopilot ? " auto" : ""}${c.remote ? " remote" : ""}`;
+    el.querySelector(".rc").hidden = c.agent !== "claude";
     if (/^#[0-9a-f]{6}$/i.test(c.color || "")) el.style.setProperty("--accent", c.color);
     const al = c.autopilot_last;
     el.querySelector(".apl").textContent = c.autopilot ? (al ? `✈ ${al.decision === "allow" ? "approved" : al.decision === "ask" ? "asked you" : "left to auto mode"}: ${al.what} — ${al.reason}` : "✈ autopilot on") : "";
     box.appendChild(el);   // keep the server's order: waiting first
     el.querySelector(".d").textContent = DOT[c.state] || "?";
     el.querySelector(".t").textContent = c.title;
-    el.querySelector(".sub").textContent = short(c.cwd) + (c.case ? `  ·  📁 ${c.case}` : "");
+    el.querySelector(".sub").innerHTML = esc(short(c.cwd) + (c.case ? `  ·  📁 ${c.case}` : "")) +
+      (c.remote && /^https:\/\/claude\.ai\/code\/session_\w+$/.test(c.remote_url || "") ? `  ·  <a href="${c.remote_url}" target="_blank" rel="noopener">☁ open in claude.ai</a>` : c.remote ? "  ·  ☁ remote control" : "");
     el.querySelector(".tail").textContent = (c.tail || []).join("\n");
     const qb = el.querySelector(".qbox"), key = c.question ? JSON.stringify(c.question) : "";
     if (qb.dataset.key !== key) {

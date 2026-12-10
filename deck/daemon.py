@@ -1,7 +1,7 @@
 """keeps the tab bar honest: every 2 s it finds the claude session in each tab's agent pane,
 sets the tab's state dot and title, and records it in tabs.json (for deck restore).
 a tab that starts waiting for permission while you look elsewhere gives a desktop notification."""
-import os, subprocess, time
+import os, re, subprocess, time
 
 from . import claude, core
 
@@ -109,6 +109,16 @@ def _tick(prev, live, spid, reg):
             core.apply_color(w["window_id"], c)
             if w["@deck_id"] in reg:
                 reg[w["@deck_id"]]["color"] = c; changed = True
+    # Remote Control tabs: catch the claude.ai/code link while it is on screen
+    for w in core.windows():
+        r = reg.get(w["@deck_id"])
+        if r and r.get("remote") and not r.get("remote_url"):
+            pane = core.pane_by_role(w["@deck_id"], "agent")
+            m = re.search(r"https://claude\.ai/code/session_\w+", core.tmux("capture-pane", "-p", "-J", "-t", pane, "-S", "-200")) if pane else None
+            if m:
+                r["remote_url"] = m.group(0)
+        elif r and not r.get("remote") and r.get("remote_url"):
+            r.pop("remote_url")
     # answers given in the notification center reach their agent once it is idle
     from . import notify
     notify.deliver(states)

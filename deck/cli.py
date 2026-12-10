@@ -2,6 +2,7 @@
 
   deck                      open the deck (attach; starts it when needed)
   deck new [DIR] [--resume ID] [--title T]   new tab with claude in DIR
+  deck remote on|off [TAB]  Claude Remote Control for the tab (claude.ai/code, Claude app)
   deck peer [--local] "PROMPT"  a second opinion from OpenCode (cloud, or --local: offline model)
   deck new [DIR] [--agent claude|opencode|local]
   deck adopt SESSION_ID      move a session running elsewhere into a tab (waits until it ends)
@@ -483,6 +484,19 @@ def main():
         cmd_new(rest)
     elif c == "ls":
         cmd_ls()
+    elif c == "remote":
+        if not sys.stdin.isatty():
+            die("deck remote is interactive (overview: r, web: ☁ on the card)")
+        from . import remote
+        if not rest or rest[0] not in ("on", "off"):
+            die("deck remote on|off [TAB]")
+        tab = (rest[1] if len(rest) > 1 else None) or core.current_tab()
+        try:
+            remote.set_enabled(tab, rest[0] == "on")
+        except ValueError as e:
+            die(str(e))
+        print(f"Remote Control {rest[0]}: the agent restarts with its conversation"
+              + ("; it shows up in claude.ai/code and the Claude app" if rest[0] == "on" else ""))
     elif c == "peer":
         cmd_peer(rest)
     elif c == "adopt":
