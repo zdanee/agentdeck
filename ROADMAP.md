@@ -25,7 +25,7 @@ closes that window and returns the tab. Same for the web: open a tab in its own 
 Start or switch tabs with Remote Control so a session can be continued from claude.ai or the
 phone, and show which tabs are remote-reachable.
 
-### D. OpenCode peer and a local model (done, local model: install pending)
+### D. OpenCode peer and a local model (done)
 Bring over the Dr w(AI)tson setup: OpenCode (BigPickle) as a peer agent a session can call,
 and a small local model (llama.cpp) for offline / cheap subtasks. Tabs can run OpenCode too.
 

@@ -90,7 +90,12 @@ commands ask, read-only commands pass, sudo is denied; conf/opencode-agents.md t
 deck. Their state comes from the screen: a "Permission required" box = waiting (answerable from
 the overview / notification center, the highlight is moved and checked before Enter), a changing
 screen = busy. `deck peer [--local] "PROMPT"`: a read-only one-shot second opinion for Claude
-(OpenCode plan agent; asks are auto-rejected; private cases refuse the cloud; two levels max).
+(the lean "peer" agent in conf/opencode.json: short prompt, only read/grep/glob/list; private cases
+refuse the cloud; two levels max). Local model setup: ollama-vulkan with a drop-in
+/etc/systemd/system/ollama.service.d/deck.conf (OLLAMA_IGPU_ENABLE=1, OLLAMA_CONTEXT_LENGTH=16384;
+without it the Arc iGPU is dropped and 4k context truncates OpenCode's prompt), `ollama pull qwen3:4b`.
+Measured on the Arc 140V: local peer with a file read ~40-70 s, a local OpenCode tab ~2 min for a
+small question (it uses ~70% of the 16k context).
 
 Claude remote (roadmap C): ☁ on an overview card (web), r in the overview popup, or
 `deck remote on|off` (interactive only) restarts the tab's Claude with its conversation and

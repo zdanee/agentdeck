@@ -26,6 +26,8 @@ def _screen_state(tab, prev):
     lines = overview.capture(pane, 60)
     if overview.opencode_question(lines):
         return "waiting"
+    if any("esc interrupt" in l for l in lines[-6:]):
+        return "busy"              # OpenCode shows this exactly while it works
     h = hashlib.md5("\n".join(lines).encode()).hexdigest()
     hs = prev.setdefault("_hash", {})
     old, still = hs.get(tab, (None, 0))

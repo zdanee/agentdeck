@@ -381,7 +381,7 @@ def cmd_stop():
 
 def cmd_peer(a):
     """deck peer [--local] [-f FILE]... "PROMPT": a one-shot second opinion from OpenCode (read-only
-    plan agent). Cloud: the free OpenCode model (may train on what it sees). --local: the model on
+    "peer" agent from conf/opencode.json: short prompt, only read/grep/glob/list). Cloud: the free OpenCode model (may train on what it sees). --local: the model on
     this PC, nothing leaves the machine. Private cases may only use --local."""
     local = "--local" in a
     files, words, i = [], [], 0
@@ -412,11 +412,11 @@ def cmd_peer(a):
     model = core.LOCAL_MODEL if local else "opencode/big-pickle"
     env = {**os.environ, "OPENCODE_CONFIG": core.OPENCODE_CONF,
            "DECK_PEER_DEPTH": str(int(os.environ.get("DECK_PEER_DEPTH", "0")) + 1)}
-    cmd = [core.opencode_bin(), "run", "-m", model, "--agent", "plan", "--dir", os.getcwd()]
+    cmd = [core.opencode_bin(), "run", "-m", model, "--agent", "peer", "--dir", os.getcwd()]
     for f in files:
-        cmd += ["-f", f]
+        cmd.append(f"--file={os.path.abspath(f)}")
     try:
-        r = subprocess.run(cmd + [prompt], env=env, capture_output=True, text=True, timeout=600,
+        r = subprocess.run(cmd + ["--", prompt], env=env, capture_output=True, text=True, timeout=600,
                            stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         die("the peer took longer than 10 minutes")

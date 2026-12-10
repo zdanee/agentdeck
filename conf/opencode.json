@@ -54,10 +54,30 @@
         "qwen3:4b": {
           "name": "Qwen3 4B (local)",
           "limit": {
-            "context": 32768,
-            "output": 8192
-          }
+            "context": 16384,
+            "output": 4096
+          },
+          "tool_call": true,
+          "reasoning": true
         }
+      }
+    }
+  },
+  "agent": {
+    "peer": {
+      "description": "Read-only second opinion for the deck (deck peer)",
+      "mode": "primary",
+      "prompt": "You are a helper asked for a second opinion by another AI agent on the user's own Linux machine. Answer the question directly and briefly. You can read and search files in the working folder (read, grep, glob, list); you cannot change anything. Read only what you need. If you cannot find out, say so in one sentence.",
+      "tools": {
+        "bash": false,
+        "edit": false,
+        "write": false,
+        "patch": false,
+        "webfetch": false,
+        "task": false,
+        "todowrite": false,
+        "todoread": false,
+        "skill": false
       }
     }
   }
