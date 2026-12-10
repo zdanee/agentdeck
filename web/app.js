@@ -1,0 +1,196 @@
+// Agent Deck web page: tab list | terminal (ttyd, one per visited tab) | context panel
+import * as M3D from "./model.js";
+
+const $ = s => document.querySelector(s);
+const DOT = { busy: "●", waiting: "◐", idle: "○", none: "✕", starting: "…" };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const short = p => (p || "").replace(/^\/home\/[^/]+/, "~");
+const post = (url, body) => fetch(url, { method: "POST", headers: { "X-Deck": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
+
+let tabs = [], active = localStorage.getItem("deck-active") || null;   // window id
+let items = [], sel = null, itemsKey = "";
+const frames = new Map();   // window id -> iframe (kept alive, at most 8)
+
+// ---------------------------------------------------------------- tabs
+async function refresh() {
+  let s;
+  try { s = await (await fetch("/api/state")).json(); } catch { return; }
+  tabs = s.tabs;
+  if (!tabs.find(t => t.wid === active)) active = (tabs.find(t => t.id !== "home") || tabs[0] || {}).wid || null;
+  renderTabs();
+  if (active && !frames.has(active)) showTerm(active);
+  for (const wid of [...frames.keys()]) if (!tabs.find(t => t.wid === wid)) { frames.get(wid).remove(); frames.delete(wid); }
+  loadItems();
+}
+
+function renderTabs() {
+  const nav = $("#tabs"), mini = $("#mini-dots");
+  nav.innerHTML = ""; mini.innerHTML = "";
+  for (const t of tabs) {
+    const home = t.id === "home";
+    const d = document.createElement("div");
+    d.className = `tab ${t.state} ${t.wid === active ? "active" : ""}`;
+    d.innerHTML = `<span class="dot">${home ? "⌂" : DOT[t.state] || "?"}</span>
+      <div class="meta"><div class="t">${esc(home ? "home" : t.title)}</div><div class="c">${esc(home ? "projects & sessions" : short(t.cwd))}</div></div>
+      ${t.count ? `<span class="n" title="context items">${t.count}</span>` : ""}
+      ${home ? "" : `<button class="icon x" title="close this tab (the agent stops)">✕</button>`}`;
+    d.onclick = e => { if (!e.target.classList.contains("x")) select(t.wid); };
+    const x = d.querySelector(".x");
+    if (x) x.onclick = async () => {
+      if (!confirm(`Close "${t.title}"?\nIts agent stops; the session can be resumed later from home.`)) return;
+      await post("/api/close", { wid: t.wid }); refresh();
+    };
+    nav.appendChild(d);
+    const m = document.createElement("span");
+    m.className = `${t.state} ${t.wid === active ? "active" : ""}`;
+    m.textContent = home ? "⌂" : DOT[t.state] || "?";
+    m.title = home ? "home" : t.title;
+    m.onclick = e => { e.stopPropagation(); select(t.wid); };
+    mini.appendChild(m);
+  }
+  const waiting = tabs.filter(t => t.state === "waiting").length;
+  document.title = (waiting ? `(${waiting}) ` : "") + "Agent Deck";
+}
+
+function select(wid) {
+  active = wid; localStorage.setItem("deck-active", wid);
+  renderTabs(); showTerm(wid); sel = null; itemsKey = ""; loadItems();
+}
+
+function showTerm(wid) {
+  $("#term-empty").hidden = !!wid;
+  if (!wid) return;
+  let f = frames.get(wid);
+  if (!f) {
+    f = document.createElement("iframe");
+    f.src = `/tty/?arg=${encodeURIComponent(wid)}`;
+    $("#term-stack").appendChild(f);
+    frames.set(wid, f);
+    if (frames.size > 8) { const [old] = [...frames.keys()].filter(k => k !== wid); frames.get(old).remove(); frames.delete(old); }
+  }
+  for (const [k, el] of frames) el.classList.toggle("on", k === wid);
+  setTimeout(() => f.contentWindow?.focus(), 50);
+}
+
+// ---------------------------------------------------------------- new session
+async function openForm() {
+  const form = $("#new-form"); form.hidden = false; $("#new-btn").hidden = true;
+  const ps = await (await fetch("/api/projects")).json();
+  const cur = tabs.find(t => t.wid === active);
+  const sel = $("#new-cwd");
+  sel.innerHTML = ps.map(p => `<option value="${esc(p.path)}">${esc(p.name)}</option>`).join("");
+  if (cur && cur.id !== "home") sel.value = cur.cwd;
+  loadSessions();
+}
+async function loadSessions() {
+  const ss = await (await fetch(`/api/sessions?cwd=${encodeURIComponent($("#new-cwd").value)}`)).json();
+  const open = new Set(tabs.map(t => t.session));
+  $("#new-resume").innerHTML = `<option value="">new session</option>` + ss.filter(s => !open.has(s.session))
+    .map(s => `<option value="${esc(s.session)}" data-title="${esc(s.title || "")}">resume: ${esc(s.title || s.session.slice(0, 8))}</option>`).join("");
+}
+function closeForm() { $("#new-form").hidden = true; $("#new-btn").hidden = false; }
+$("#new-btn").onclick = openForm;
+$("#new-cancel").onclick = closeForm;
+$("#new-cwd").onchange = loadSessions;
+$("#new-go").onclick = async () => {
+  const r = $("#new-resume"), opt = r.selectedOptions[0];
+  const res = await post("/api/new", { cwd: $("#new-cwd").value, resume: r.value || null, title: r.value ? opt.dataset.title || null : null });
+  closeForm();
+  if (res.wid) { await refresh(); select(res.wid); } else alert(res.error || "failed");
+};
+
+// ---------------------------------------------------------------- context
+const tabOf = wid => tabs.find(t => t.wid === wid);
+async function loadItems() {
+  const t = tabOf(active);
+  if (!t || t.id === "home") { items = []; renderItems(); return; }
+  const list = await (await fetch(`/api/items?tab=${t.id}`)).json();
+  const key = t.id + ":" + list.map(i => i.n).join(",");
+  if (key === itemsKey) return;
+  const fresh = list.length && (!items.length || list[list.length - 1].n !== (items[items.length - 1] || {}).n);
+  const sameTab = itemsKey.startsWith(t.id + ":");
+  items = list; itemsKey = key;
+  renderItems();
+  if (!sel || !items.find(i => i.n === sel.n) || (fresh && sameTab) || !sameTab) showItem(items[items.length - 1] || null);
+}
+
+const ICON = { text: "≡", markdown: "¶", code: "‹›", image: "▣", model: "◆", log: "≡" };
+function renderItems() {
+  const box = $("#ctx-items"); box.innerHTML = "";
+  for (const it of [...items].reverse()) {
+    const c = document.createElement("span");
+    c.className = "chip" + (sel && sel.n === it.n ? " on" : "");
+    c.textContent = `${ICON[it.kind] || "·"} ${it.title}`;
+    c.title = `${it.title} · ${it.time}`;
+    c.onclick = () => showItem(it);
+    box.appendChild(c);
+  }
+  $("#ctx-count").textContent = items.length ? items.length : "";
+  if (!items.length) {
+    M3D.dispose(); sel = null;
+    $("#ctx-title").textContent = "Context";
+    $("#ctx-view").innerHTML = `<div class="empty">${tabOf(active)?.id === "home" ? "The home tab has no context." :
+      "The agent puts things here with <code>deck show FILE</code> or <code>deck note TEXT</code>: notes, code, images, 3D models."}</div>`;
+  }
+}
+
+function showItem(it) {
+  sel = it; renderItems();
+  if (!it) return;
+  const t = tabOf(active), base = `${t.id}/${it.n}`, view = $("#ctx-view");
+  $("#ctx-title").textContent = `${ICON[it.kind] || ""} ${it.title}`;
+  M3D.dispose(); view.innerHTML = "";
+  if (it.kind === "image") {
+    view.innerHTML = `<div class="img"><img src="/api/file/${base}" alt=""></div>`;
+    const box = view.firstChild; box.onclick = () => box.classList.toggle("full");
+  } else if (it.kind === "model") {
+    const ext = it.file.split(".").pop().toLowerCase();
+    if (M3D.SUPPORTED.includes(ext)) {
+      const info = document.createElement("div"); info.className = "m3d-info";
+      M3D.show(view, `/api/file/${base}`, ext, info);
+    } else {
+      view.innerHTML = `<div class="img"><img src="/api/preview/${base}" alt="rendering…"></div>`;
+    }
+  } else {
+    // markdown / code / text: rendered by the server, shown sandboxed (no scripts)
+    const f = document.createElement("iframe");
+    f.setAttribute("sandbox", ""); f.src = `/api/view/${base}`;
+    view.appendChild(f);
+  }
+}
+
+$("#ctx-open").onclick = () => sel && post("/api/open", { tab: tabOf(active).id, n: sel.n });
+$("#ctx-del").onclick = async () => {
+  if (!sel || !confirm(`Delete "${sel.title}" from the context?`)) return;
+  await post("/api/delete", { tab: tabOf(active).id, n: sel.n }); sel = null; itemsKey = ""; loadItems();
+};
+
+// ---------------------------------------------------------------- folding & resizing
+const body = document.body;
+const setFold = (cls, on) => { body.classList.toggle(cls, on); localStorage.setItem("deck-" + cls, on ? "1" : "0"); };
+setFold("side-folded", localStorage.getItem("deck-side-folded") === "1");
+setFold("ctx-folded", localStorage.getItem("deck-ctx-folded") === "1");
+$("#fold-side").onclick = e => { e.stopPropagation(); setFold("side-folded", true); };
+$("#side").onclick = () => body.classList.contains("side-folded") && setFold("side-folded", false);
+$("#fold-ctx").onclick = () => setFold("ctx-folded", true);
+$("#ctx-mini").onclick = () => setFold("ctx-folded", false);
+$("#ctx-handle").ondblclick = () => setFold("ctx-folded", true);
+
+const savedW = localStorage.getItem("deck-ctx-w");
+if (savedW) document.documentElement.style.setProperty("--ctx", savedW);
+$("#ctx-handle").onpointerdown = e => {
+  const h = e.target; h.classList.add("drag"); h.setPointerCapture(e.pointerId);
+  document.querySelectorAll("iframe").forEach(f => f.style.pointerEvents = "none");
+  h.onpointermove = ev => {
+    const w = Math.min(Math.max(window.innerWidth - ev.clientX, 260), window.innerWidth - 400);
+    document.documentElement.style.setProperty("--ctx", w + "px");
+  };
+  h.onpointerup = () => {
+    h.classList.remove("drag"); h.onpointermove = null;
+    document.querySelectorAll("iframe").forEach(f => f.style.pointerEvents = "");
+    localStorage.setItem("deck-ctx-w", getComputedStyle(document.documentElement).getPropertyValue("--ctx").trim());
+  };
+};
+
+refresh();
+setInterval(refresh, 2000);

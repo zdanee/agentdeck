@@ -5,6 +5,7 @@
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
+  deck web [--open]         the web interface (prints the link with its token)
   deck stop                 stop the deck server (asks; every agent in it stops)
 
 for the agent (inside a tab):
@@ -188,6 +189,30 @@ def cmd_term(a):
     print(f"running in the shell pane: {cmd}")
 
 
+def cmd_web_attach(a):
+    """ttyd runs this per browser view: its own grouped session, showing one tab"""
+    import re
+    target = a[0] if a and re.fullmatch(r"@\d+", a[0]) else None
+    core.ensure_main()
+    name = f"web-{os.getpid()}"
+    cmd = ["tmux", "-L", core.SOCKET, "-f", core.CONF, "new-session", "-t", core.MAIN, "-s", name,
+           ";", "set", "destroy-unattached", "on", ";", "set", "status", "off"]
+    if target:
+        cmd += [";", "select-window", "-t", f"{name}:{target}"]
+    os.execvp("tmux", cmd)
+
+
+def cmd_web(a):
+    from . import web
+    if a and a[0] == "serve":
+        return web.main()
+    subprocess.run(["systemctl", "--user", "start", "deck-web.service"])
+    print(web.url())
+    if "--open" in a:
+        subprocess.Popen(["xdg-open", web.url()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
 def cmd_pane_agent(a):
     # the agent pane: run claude inside fish, keep the shell when it exits
     os.execvp("fish", ["fish", "-C", a[0]])
@@ -235,6 +260,10 @@ def main():
     elif c == "daemon":
         from . import daemon
         daemon.main()
+    elif c == "web":
+        cmd_web(rest)
+    elif c == "web-attach":
+        cmd_web_attach(rest)
     elif c == "pane-agent":
         cmd_pane_agent(rest)
     else:

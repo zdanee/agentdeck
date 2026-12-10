@@ -1,0 +1,10 @@
+[Unit]
+Description=Agent Deck web interface (127.0.0.1:7700)
+After=deck.service
+
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=%h/claude/agentdeck/bin/deck web serve
+Restart=on-failure
+RestartSec=2

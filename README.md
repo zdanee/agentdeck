@@ -11,7 +11,16 @@ Home base: `~/claude` (state in `~/claude/.deck/`).
   `deck-daemon.service` keeps tab states and the restore registry. After a reboot: `deck restore`.
 - Agent side: `deck show FILE`, `deck note TEXT`, `deck term CMD` (skill: skill/deck, linked to ~/.claude/skills/deck).
 
+Web: `deck web --open` (or [web] on the top bar) -> http://127.0.0.1:7700. Tab list with state dots
+(the page title counts tabs waiting for you), the tab's terminal (ttyd), the context panel with images,
+sandboxed markdown/code and a rotatable 3D viewer (STL, OBJ, GLB/GLTF, PLY, 3MF; other formats as an
+f3d snapshot). Both side panels fold; the context panel resizes. Localhost only, token cookie, ttyd on
+a private unix socket behind the server, agent content served under a CSP sandbox. The web service
+(deck-web.service) only runs when started.
+
 Keys: F1 home, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
+
+Tests: `test/cdp.py URL --eval JS --shot FILE` (headless Brave over CDP).
 
 Install: `bin/deck` -> ~/.local/bin/deck, systemd/*.service -> ~/.config/systemd/user (enabled).
