@@ -5,6 +5,7 @@
   deck ls                   tabs and their state
   deck restore              reopen the tabs that were open before a reboot / server restart
   deck import [N]           open the sessions of a cc-session snapshot (Konsole) as tabs
+  deck overview             all tabs at a glance; answer waiting ones (F4, [▦] on the bar)
   deck usage                5-hour / weekly limits, pace, and each session's share
   deck case ...              cases of the project (deck case help)
   deck access [TAB]         who may read/edit what, for a tab (interactive; [access] on the bar)
@@ -394,6 +395,9 @@ def main():
     elif c == "daemon":
         from . import daemon
         daemon.main()
+    elif c == "overview":
+        from . import overview_tui
+        overview_tui.main()
     elif c == "usage":
         cmd_usage(rest)
     elif c == "case":

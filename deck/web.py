@@ -271,6 +271,9 @@ class H(BaseHTTPRequestHandler):
                 out["timeline"] = cases.timeline(project, want)[-60:]
                 out["notes"] = cases.notes(project, want)[-6000:]
             return self.json(out)
+        if p == "/api/overview":
+            from . import overview
+            return self.json(overview.snapshot())
         if p == "/api/usage":
             from . import usage
             return self.json(usage.report())
@@ -371,6 +374,19 @@ class H(BaseHTTPRequestHandler):
                     return self.json({"error": "unknown op"}, 400)
             except ValueError as e:
                 return self.json({"error": str(e)}, 400)
+            return self.json({"ok": True})
+        if p in ("/api/answer", "/api/prompt"):
+            from . import overview
+            tab = body.get("tab", "")
+            if not re.fullmatch(r"[0-9a-f]{6}", tab):
+                return self.json({"error": "no such tab"}, 400)
+            try:
+                if p == "/api/answer":
+                    overview.answer(tab, str(body.get("key", "")))
+                else:
+                    overview.prompt(tab, str(body.get("text", ""))[:20000])
+            except ValueError as e:
+                return self.json({"error": str(e)}, 409)
             return self.json({"ok": True})
         if p == "/api/restart":
             from . import access

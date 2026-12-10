@@ -16,7 +16,7 @@ async function refresh() {
   let s;
   try { s = await (await fetch("/api/state")).json(); } catch { return; }
   tabs = s.tabs;
-  if (!tabs.find(t => t.wid === active)) active = (tabs.find(t => t.id !== "home") || tabs[0] || {}).wid || null;
+  if (active !== "overview" && !tabs.find(t => t.wid === active)) active = (tabs.find(t => t.id !== "home") || tabs[0] || {}).wid || null;
   renderTabs();
   if (active && !frames.has(active)) showTerm(active);
   for (const wid of [...frames.keys()]) if (!tabs.find(t => t.wid === wid)) { frames.get(wid).remove(); frames.delete(wid); }
@@ -49,8 +49,10 @@ function renderTabs() {
     m.onclick = e => { e.stopPropagation(); select(t.wid); };
     mini.appendChild(m);
   }
-  const waiting = tabs.filter(t => t.state === "waiting").length;
+  const waiting = waitingCount();
   document.title = (waiting ? `(${waiting}) ` : "") + "Agent Deck";
+  $("#ov-entry").classList.toggle("attn", waiting > 0);
+  $("#ov-sub").textContent = waiting ? `${waiting} waiting for you` : "all sessions at a glance";
 }
 
 function select(wid) {
@@ -59,6 +61,10 @@ function select(wid) {
 }
 
 function showTerm(wid) {
+  const ov = wid === "overview";
+  $("#overview").hidden = !ov;
+  $("#ov-entry").classList.toggle("active", ov);
+  if (ov) { for (const el of frames.values()) el.classList.remove("on"); $("#term-empty").hidden = true; loadOverview(); return; }
   $("#term-empty").hidden = !!wid;
   if (!wid) return;
   let f = frames.get(wid);
@@ -102,6 +108,7 @@ $("#new-go").onclick = async () => {
 
 // ---------------------------------------------------------------- context
 const tabOf = wid => tabs.find(t => t.wid === wid);
+const waitingCount = () => tabs.filter(t => t.state === "waiting").length;
 async function loadItems() {
   const t = tabOf(active);
   if (!t || t.id === "home") { items = []; renderItems(); return; }
@@ -331,6 +338,59 @@ function renderUsage() {
 $("#usage-mini").onclick = () => { $("#usage").showModal(); renderUsage(); };
 $("#usage-x").onclick = () => $("#usage").close();
 loadUsage(); setInterval(loadUsage, 30000);
+
+// ---------------------------------------------------------------- overview
+$("#ov-entry").onclick = () => select("overview");
+const cards = new Map();
+async function loadOverview() {
+  if (active !== "overview") return;
+  let list; try { list = await (await fetch("/api/overview")).json(); } catch { return; }
+  const box = $("#overview");
+  for (const [id, el] of cards) if (!list.find(c => c.id === id)) { el.remove(); cards.delete(id); }
+  if (!list.length) box.innerHTML = `<div style="color:var(--dim)">No sessions open. Start one with + New session.</div>`;
+  else box.querySelectorAll(":scope > div:not(.card)").forEach(e => e.remove());
+  for (const c of list) {
+    let el = cards.get(c.id);
+    if (!el) {
+      el = document.createElement("div"); el.className = "card";
+      el.innerHTML = `<div class="hd"><span class="d"></span><span class="t"></span><button class="icon open" title="open this tab">↗</button></div>
+        <div class="sub"></div><div class="qbox"></div><pre class="tail"></pre>
+        <div class="send"><textarea placeholder="send a message to this agent (Ctrl+Enter)"></textarea><button>Send</button></div>`;
+      el.querySelector(".open").onclick = () => select(c.wid);
+      const ta = el.querySelector("textarea"), go = async () => {
+        const text = ta.value.trim(); if (!text) return;
+        const r = await post("/api/prompt", { tab: c.id, text });
+        if (r.error) alert(r.error); else { ta.value = ""; setTimeout(loadOverview, 800); }
+      };
+      el.querySelector(".send button").onclick = go;
+      ta.onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } };
+      box.appendChild(el); cards.set(c.id, el);
+    }
+    el.className = `card ${c.state}`;
+    box.appendChild(el);   // keep the server's order: waiting first
+    el.querySelector(".d").textContent = DOT[c.state] || "?";
+    el.querySelector(".t").textContent = c.title;
+    el.querySelector(".sub").textContent = short(c.cwd) + (c.case ? `  ·  📁 ${c.case}` : "");
+    el.querySelector(".tail").textContent = (c.tail || []).join("\n");
+    const qb = el.querySelector(".qbox"), key = c.question ? JSON.stringify(c.question) : "";
+    if (qb.dataset.key !== key) {
+      qb.dataset.key = key;
+      if (!c.question) qb.innerHTML = "";
+      else {
+        const q = c.question;
+        qb.innerHTML = `<div class="q"><b>${esc(q.title)}</b><pre>${esc(q.text)}</pre><div class="opts">${q.options.map(o =>
+          `<button class="n${o.n}" data-n="${o.n}">${o.n}. ${esc(o.label)}</button>`).join("")}<button data-n="esc" title="Escape: cancel / tell Claude something else">Esc</button></div></div>`;
+        qb.querySelectorAll("button[data-n]").forEach(b => b.onclick = async () => {
+          const r = await post("/api/answer", { tab: c.id, key: b.dataset.n });
+          if (r.error) alert(r.error);
+          setTimeout(loadOverview, 600);
+        });
+      }
+    }
+    el.querySelector(".send").hidden = !(c.state === "idle" || c.state === "waiting");
+  }
+}
+setInterval(loadOverview, 2000);
 
 refresh();
 setInterval(refresh, 2000);

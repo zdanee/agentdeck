@@ -61,10 +61,13 @@ def _tick(prev, live, spid, reg):
     for tab, r in reg.items():
         if r.get("server") == spid and tab not in seen and not r.get("closed"):
             r["closed"] = core.now(); changed = True
+    n_wait = sum(1 for st in states.values() if st == "waiting")
+    if str(n_wait) != prev.get("_nwait"):
+        core.tmux("set", "-g", "@waiting", str(n_wait))
     young = prev.get("_young", {})
     for tab in seen:
         young.setdefault(tab, time.time())
-    return {"_young": young, **states}
+    return {"_young": young, "_nwait": str(n_wait), **states}
 
 
 def usage_tick(state):

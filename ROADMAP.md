@@ -1,6 +1,6 @@
 # Agent Deck roadmap
 
-Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images · F usage and limits
+Done: 1 tmux tabs + context pane + home · 2 web interface + 3D · 3 folder access (claude-access) · 4 cases + auto-shown images · F usage and limits · A overview with answers
 
 ## Phase 4: cases (done)
 Case files inside each project (`<project>/.deck/cases/<id>/`): goal, status, timeline
@@ -10,7 +10,7 @@ Dr w(AI)tson's dwcase.py.
 
 ## Ideas from 2026-12-10 (to schedule)
 
-### A. Compact dashboard with answers
+### A. Compact dashboard with answers (done)
 All sessions as compact cards (state, title, last line). When one waits for permission or a
 question, the card shows the question and its choices; answering sends the keystroke to that
 agent pane. Source: tmux capture-pane of the agent pane, possibly Claude Code hooks

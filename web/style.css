@@ -134,3 +134,21 @@ dialog#usage::backdrop { background: #0008 }
 #usage-body .warn { color: var(--amber); margin: 6px 0 } #usage-body table { width: 100%; border-collapse: collapse; margin-top: 10px }
 #usage-body td, #usage-body th { padding: 4px 6px; border-bottom: 1px solid #1b2633; text-align: left } #usage-body th { color: var(--dim); font-weight: 600 }
 #usage-body td.n { text-align: right; font-variant-numeric: tabular-nums; width: 120px; white-space: nowrap } #usage-body .sh { display: inline-block; height: 6px; background: var(--blue); border-radius: 3px; vertical-align: middle; margin-right: 6px }
+
+/* --- overview --- */
+#ov-entry { margin: 0 6px 4px } #ov-entry .dot { color: var(--amber) }
+#ov-entry.active { background: #1d3a55 } #ov-entry.attn .c { color: var(--amber); font-weight: 600 }
+#overview { position: absolute; inset: 0; overflow: auto; padding: 14px; display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); align-content: start; background: var(--bg) }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0 }
+.card.waiting { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset }
+.card .hd { display: flex; gap: 8px; align-items: center } .card .hd .t { font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.card .hd .d { width: 12px; text-align: center } .card.busy .hd .d { color: var(--green) } .card.waiting .hd .d { color: var(--amber) }
+.card .sub { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.card pre { margin: 0; font: 11.5px/1.4 "JetBrains Mono", "DejaVu Sans Mono", monospace; color: #aab7c4; white-space: pre-wrap; word-break: break-all; max-height: 7.5em; overflow: hidden }
+.card .q { background: #2a2110; border-radius: 6px; padding: 8px } .card .q b { color: var(--amber) }
+.card .q pre { color: var(--ink); max-height: 9em; margin: 4px 0 6px }
+.card .opts { display: flex; flex-direction: column; gap: 4px } .card .opts button { text-align: left; white-space: normal; padding: 4px 8px }
+.card .opts button.n1 { border-color: var(--green) }
+.card .send { display: flex; gap: 6px } .card .send textarea { flex: 1; font: inherit; font-size: 13px; color: var(--ink); background: var(--panel2);
+  border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; resize: vertical; min-height: 30px; height: 30px }

@@ -1,0 +1,115 @@
+"""overview popup (F4 / [▦] on the bar): every tab in one list, waiting ones first.
+Pick a tab: its question and last lines show on the right; press the option's number to answer,
+Esc to cancel the prompt, or type a message below and press Enter. o opens the tab."""
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Input, Label, ListItem, ListView, Static
+from rich.text import Text
+
+from . import core, overview
+
+DOT = {"busy": "●", "waiting": "◐", "idle": "○", "none": "✕", "starting": "…"}
+
+
+class OverviewApp(App):
+    CSS = """
+    #list { width: 40; border: round $primary; }
+    #right { width: 1fr; }
+    #q { height: auto; border: round $warning; padding: 0 1; }
+    #q.none { display: none; }
+    #tail { height: 1fr; border: round $secondary; padding: 0 1; color: $text-muted; }
+    #msg { margin: 0; }
+    #help { height: 1; color: $text-muted; padding: 0 1; }
+    """
+    BINDINGS = [Binding("escape", "esc", "cancel prompt / close"), Binding("o", "open", "open tab")]
+
+    def compose(self) -> ComposeResult:
+        with Horizontal():
+            yield ListView(id="list")
+            with Vertical(id="right"):
+                yield Static(id="q", classes="none")
+                with VerticalScroll(id="tail"):
+                    yield Static(id="tailtext")
+                yield Input(placeholder="message to this agent, Enter sends", id="msg")
+        yield Label("1-9 answer · Esc cancel the prompt (twice: close) · o open the tab · Tab to the message box", id="help")
+
+    def on_mount(self):
+        self.theme = "textual-dark"
+        self.cards, self.sel, self.esc_armed = [], None, False
+        self.query_one("#list").border_title = "sessions"
+        self.refresh_cards()
+        self.set_interval(2, self.refresh_cards)
+        self.query_one("#list").focus()
+
+    def refresh_cards(self):
+        self.cards = overview.snapshot()
+        lv = self.query_one("#list", ListView)
+        idx = lv.index or 0
+        lv.clear()
+        for c in self.cards:
+            style = "bold black on dark_orange" if c["state"] == "waiting" else ("green" if c["state"] == "busy" else "")
+            lv.append(ListItem(Label(Text(f"{DOT.get(c['state'], '?')} {c['title'][:34]}", style=style)), name=c["id"]))
+        if self.cards:
+            lv.index = min(idx, len(self.cards) - 1)
+            self.show(self.cards[lv.index])
+
+    def show(self, c):
+        self.sel = c
+        q = self.query_one("#q", Static)
+        if c["question"]:
+            qq = c["question"]
+            t = Text()
+            t.append(qq["title"] + "\n", style="bold yellow")
+            t.append(qq["text"][-600:] + "\n\n")
+            for o in qq["options"]:
+                t.append(f" {o['n']} ", style="bold black on yellow")
+                t.append(f" {o['label']}\n")
+            q.update(t)
+            q.remove_class("none")
+        else:
+            q.add_class("none")
+        self.query_one("#tailtext", Static).update("\n".join(c["tail"]) or "(nothing yet)")
+        self.query_one("#tail").border_title = f"{c['title']}  ·  {c['state']}"
+
+    def on_list_view_highlighted(self, ev):
+        if ev.item is not None:
+            for c in self.cards:
+                if c["id"] == ev.item.name:
+                    self.show(c)
+
+    def on_key(self, ev):
+        if ev.character and ev.character.isdigit() and self.sel and self.sel["question"] \
+                and self.focused is not self.query_one("#msg"):
+            try:
+                overview.answer(self.sel["id"], ev.character)
+                self.notify(f"answered {ev.character}")
+            except ValueError as e:
+                self.notify(str(e), severity="warning")
+            self.set_timer(0.8, self.refresh_cards)
+
+    def on_input_submitted(self, ev):
+        if self.sel and ev.value.strip():
+            try:
+                overview.prompt(self.sel["id"], ev.value)
+                ev.input.value = ""
+                self.notify("sent")
+            except ValueError as e:
+                self.notify(str(e), severity="warning")
+
+    def action_esc(self):
+        if self.sel and self.sel["question"] and not self.esc_armed:
+            self.esc_armed = True
+            overview.answer(self.sel["id"], "esc")
+            self.notify("Esc sent to the agent")
+            return
+        self.exit()
+
+    def action_open(self):
+        if self.sel:
+            core.tmux("select-window", "-t", self.sel["wid"])
+            self.exit()
+
+
+def main():
+    OverviewApp().run(mouse=True)

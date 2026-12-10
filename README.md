@@ -41,7 +41,12 @@ Claude Code's rate_limits (5-hour / weekly used % and reset times) in ~/claude/.
 transcript token use × a per-model price calibrated from the transcripts' cost-state. The daemon
 notifies at 80/90/95 % and when the pace would run a limit out before its reset (once per window/day).
 
-Keys: F1 home, F2 access, F3 case, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
+Overview (roadmap A): ▦ on the bar (with the number of tabs waiting for you), F4, `deck overview`,
+or "Overview" at the top of the web tab list. Every tab with its state and last lines, waiting ones
+first; a waiting agent's question (read from its pane) with its options as buttons / number keys,
+Esc, and a message box for idle agents. Answers are sent as the keystrokes you would type.
+
+Keys: F1 home, F2 access, F3 case, F4 overview, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
 
 Tests: `test/cdp.py URL --eval JS --shot FILE` (headless Brave over CDP).
