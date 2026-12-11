@@ -59,19 +59,57 @@ def fit(path, w, h):
     return cols, rows
 
 
+class SixelPic(Static):
+    """an empty box the size of the picture; the viewer writes the sixel image into it after
+    every screen update (post_display_hook). Drawing it through Textual's own output does not
+    work in tmux: the compositor drops the cursor move in front of it, and any repaint of the
+    box erases the image."""
+
+    def __init__(self, sixel, cols, rows):
+        super().__init__("")
+        self.sixel = sixel
+        self.styles.width, self.styles.height = cols, rows
+
+
+def _cell_px():
+    """pixel size of one character cell: from the pane's current size (tmux passes the pixel
+    size of the client that sizes the window), else the start-up probe, else 10x20"""
+    try:
+        import fcntl, struct, sys, termios
+        rows, cols, xp, yp = struct.unpack("HHHH", fcntl.ioctl(sys.__stdout__.fileno(), termios.TIOCGWINSZ, b"\0" * 8))
+        if xp and yp and cols and rows:
+            return max(1, xp // cols), max(1, yp // rows)
+    except Exception:
+        pass
+    try:
+        from textual_image._terminal import get_cell_size
+        c = get_cell_size()
+        return c.width or 10, c.height or 20
+    except Exception:
+        return 10, 20
+
+
 def picture(path, w, h):
     """a widget showing the image file: sixel pixels or chafa symbols"""
     mode = graphics()
     if os.environ.get("DECK_VIEWER_DEBUG"):
         with open(os.path.join(core.STATE, "viewer-debug.log"), "a") as f:
-            f.write(f"{path} mode={mode} fit={fit(path, w, h)} box={w}x{h}\n")
+            f.write(f"{path} mode={mode} box={w}x{h}\n")
     if mode == "sixel":
         try:
-            from textual_image.widget import SixelImage     # loaded (and probed) in main()
-            cols, rows = fit(path, w, h)
-            img = SixelImage(path)
-            img.styles.width, img.styles.height = cols, rows
-            return img
+            from PIL import Image as PILImage
+            from textual_image._sixel import image_to_sixels
+            cw, ch = _cell_px()
+            im = PILImage.open(path)
+            im.load()
+            im = im.convert("RGBA")
+            scale = min(w * cw / im.width, h * ch / im.height)
+            cols = max(1, min(w, int(im.width * scale // cw)))
+            rows = max(1, min(h, int(im.height * scale // ch)))
+            im = im.resize((max(1, cols * cw), max(1, rows * ch)), PILImage.LANCZOS)
+            bg = PILImage.new("RGBA", im.size, (15, 23, 32, 255))
+            bg.alpha_composite(im)
+            return SixelPic(image_to_sixels(bg.convert("RGB")), cols, rows)
         except Exception as e:      # fall back to text art
             return Static(Text.assemble(chafa(path, w, h), f"\n(sixel failed: {e})"))
     return Static(chafa(path, w, h))
@@ -153,26 +191,59 @@ class Viewer(App):
                 self._pending = self.set_timer(0.6, go)
             return
         self.query_one("#title", Label).update(f"{ICON.get(it['kind'], '')} {it['title']}  ·  {it['time']}")
+        self.run_worker(self._render(it), group="preview", exclusive=True)
+
+    async def _render(self, it):
+        """replace the preview. The old one is fully removed first and a sixel picture is drawn
+        again once the layout is still: tmux erases an image as soon as text is painted over it"""
+        import asyncio
         pv = self.query_one("#preview", VerticalScroll)
-        pv.remove_children()
+        await pv.remove_children()
         path = outputs.path_of(self.tab, it)
         w = max(20, pv.size.width - 2)
         h = max(8, pv.size.height - 1)
         try:
             if it["kind"] == "markdown":
-                pv.mount(Markdown(open(path, errors="replace").read(200_000)))
+                await pv.mount(Markdown(open(path, errors="replace").read(200_000)))
             elif it["kind"] == "image":
-                pv.mount(picture(path, w, h))
+                await pv.mount(picture(path, w, h))
             elif it["kind"] == "model":
                 png = outputs.render_model(path, path + ".preview.png")
-                pv.mount(picture(png, w, h - 1) if png else Static(Text("could not render this model")))
-                pv.mount(Static(Text("open: rotate it in a 3D window (or the web view)", style="dim")))
+                await pv.mount(picture(png, w, h - 1) if png else Static(Text("could not render this model")))
+                await pv.mount(Static(Text("open: rotate it in a 3D window (or the web view)", style="dim")))
             elif it["kind"] == "code":
-                pv.mount(Static(Syntax.from_path(path, line_numbers=True, word_wrap=False, theme="monokai")))
+                await pv.mount(Static(Syntax.from_path(path, line_numbers=True, word_wrap=False, theme="monokai")))
             else:
-                pv.mount(Static(Text(open(path, errors="replace").read(200_000))))
+                await pv.mount(Static(Text(open(path, errors="replace").read(200_000))))
         except OSError as e:
-            pv.mount(Static(f"cannot read {path}: {e}"))
+            await pv.mount(Static(f"cannot read {path}: {e}"))
+        if it["kind"] in ("image", "model"):
+            await asyncio.sleep(0.3)
+            self.redraw_pictures()
+
+    def redraw_pictures(self):
+        self.refresh()
+
+    def post_display_hook(self):
+        """after every screen update: (re)draw sixel pictures at their boxes"""
+        drv = getattr(self, "_driver", None)
+        if drv is None:
+            return
+        try:
+            pics = list(self.query(SixelPic))
+        except Exception:
+            return
+        out = []
+        for p in pics:
+            try:
+                r = self.screen.find_widget(p).region
+            except Exception:
+                continue
+            if r.width and r.height:
+                out.append(f"\x1b7\x1b[{r.y + 1};{r.x + 1}H{p.sixel}\x1b8")
+        if out:
+            drv.write("".join(out))
+            drv.flush()
 
     def on_list_view_selected(self, ev):
         n = int(ev.item.name)
@@ -227,6 +298,10 @@ def main(tab=None):
     # before Textual owns the terminal, or the answer is lost and the viewer hangs
     import sys
     sys.path.insert(0, VENDOR)
+    if os.environ.get("DECK_VIEWER_DEBUG"):
+        import logging
+        logging.basicConfig(filename=os.path.join(core.STATE, "viewer-debug.log"), level=logging.DEBUG,
+                            format="%(asctime)s %(name)s %(message)s")
     try:
         import textual_image.widget  # noqa: F401
     except Exception:
