@@ -15,6 +15,29 @@ def tick(prev):
         return _tick(prev, live, spid, reg)
 
 
+TW = 20            # title width per row in a tab box on the bar
+RIGHT1 = 49        # visible width of the usage text, so both bar rows are equally wide on the right
+
+
+def split_title(title, width=TW):
+    """the tab title over two rows of exactly width characters"""
+    import textwrap
+    words = textwrap.wrap(title or "", width, break_long_words=True) or [""]
+    one = words[0]
+    rest = " ".join(words[1:])
+    two = rest if len(rest) <= width else rest[:width - 1] + "…"
+    return one.ljust(width), two.ljust(width)
+
+
+def bar_labels(windows):
+    """@t1/@t2 for every tab (only when they change)"""
+    for w in windows:
+        t1, t2 = split_title(w["@title"] or w["window_name"])
+        if w.get("@t1") != t1 or w.get("@t2") != t2:
+            core.tmux("set", "-w", "-t", w["window_id"], "@t1", t1)
+            core.tmux("set", "-w", "-t", w["window_id"], "@t2", t2)
+
+
 def _screen_state(tab, prev):
     """agents without session files (OpenCode): waiting when a permission box shows, busy while
     the screen changes (spinners, streaming), idle when it has been still for two ticks"""
@@ -149,6 +172,12 @@ def _tick(prev, live, spid, reg):
     n_wait = sum(1 for st in states.values() if st == "waiting") + len(notify.pending())
     if str(n_wait) != prev.get("_nwait"):
         core.tmux("set", "-g", "@waiting", str(n_wait))
+        core.tmux("set", "-g", "@ov", (f" ▦ {n_wait} wait" if n_wait else " ▦ quiet ").ljust(9)[:9])
+    try:
+        rows = core.fmt_rows("list-windows", ["window_id", "@title", "window_name", "@t1", "@t2"], "-a")
+        bar_labels({r["window_id"]: r for r in rows}.values())
+    except Exception:
+        pass
     young = prev.get("_young", {})
     for tab in seen:
         young.setdefault(tab, time.time())
@@ -159,7 +188,10 @@ def usage_tick(state):
     """every 30 s: the usage line on the bar, notifications when the pace is too fast"""
     from . import usage
     rep = usage.report()
-    core.tmux("set", "-g", "@usage", usage.short_line(rep))
+    line = usage.short_line(rep)
+    core.tmux("set", "-g", "@usage", line)
+    visible = len(re.sub(r"#\[[^\]]*\]", "", line))
+    core.tmux("set", "-g", "@usage1", " " * max(0, RIGHT1 - visible) + line)
     sent = core.load(os.path.join(usage.USAGE, "notified.json"), {})
     msgs = []
     h, w = rep["five_hour"], rep["seven_day"]

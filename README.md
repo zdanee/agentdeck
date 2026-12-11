@@ -114,6 +114,12 @@ the page is asked to select the tab, so the home view stays home.
 
 Overview: Esc / q / ✕ close; x sends Esc to the selected agent's prompt.
 
+Bar: two rows (status 2). Each tab is a box over both rows (dot + first half of the title / ✈☁↻ +
+the rest; the daemon wraps titles into @t1/@t2, 20 columns), tmux scrolls the list to keep the
+current tab in view (< > show more), ◀ ▶ and the wheel step through tabs. Left: ⌂ deck / ▦ overview
+(@ov: what waits for you). Right: buttons / usage (@usage1, padded so both rows are equally wide)
+and the clock.
+
 Keys: F1 home, F2 access, F3 case, F4 overview, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.
 Closing a tab asks first; prefix + & too.
 
