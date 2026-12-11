@@ -52,6 +52,9 @@ def ago(ts):
 
 def tiled(cols, rows):
     """an arrangement (fractions x, y, w, h) for this screen shape"""
+    if cols < 64:                   # a side column (e.g. next to Dr w(AI)tson's panel): stacked
+        return {"notify": [0, 0, 1, .3], "sessions": [0, .3, 1, .3],
+                "tabs": [0, .6, 1, .22], "projects": [0, .82, 1, .18]}
     if cols >= rows * 2.6:          # wide: projects | notifications | sessions over tabs
         return {"projects": [0, 0, .2, 1], "notify": [.2, 0, .44, 1],
                 "sessions": [.64, 0, .36, .6], "tabs": [.64, .6, .36, .4]}
@@ -275,7 +278,7 @@ class Home(App):
             if not t.get("closed"):
                 open_cwds[t.get("cwd")] = open_cwds.get(t.get("cwd"), 0) + 1
         for p in self.plist:
-            label = "~/claude (home)" if p == core.HOME else short(p).replace("~/claude/", "")
+            label = f"{short(core.HOME)} (home)" if p == core.HOME else os.path.relpath(p, core.HOME) if p.startswith(core.HOME + "/") else short(p)
             n = open_cwds.get(p)
             ol.add_option(Option(f"{label}{'  ●' + str(n) if n else ''}", id=p))
 

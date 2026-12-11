@@ -63,7 +63,7 @@ def state():
 
 def projects():
     from .home import projects as p
-    return [{"path": x, "name": "~/claude (home)" if x == core.HOME else os.path.relpath(x, core.HOME)
+    return [{"path": x, "name": os.path.basename(core.HOME) + " (home)" if x == core.HOME else os.path.relpath(x, core.HOME)
              if x.startswith(core.HOME + "/") else x} for x in p()]
 
 

@@ -68,7 +68,7 @@ def server_up():
 
 def fmt_rows(cmd, fields, *args):
     """run a tmux list-* command, return a list of dicts"""
-    sep = "\x1f"
+    sep = "~^~"     # printable: tmux before 3.6 prints control characters escaped
     out = tmux(cmd, *args, "-F", sep.join("#{%s}" % f for f in fields))
     return [dict(zip(fields, l.split(sep))) for l in out.splitlines() if l]
 
@@ -315,7 +315,8 @@ def ensure_main():
             if server_up():
                 break
             time.sleep(0.1)
-    tmux("new-session", "-d", "-s", MAIN, "-n", "home", "-c", HOME, "-e", f"DECK_HOME={HOME}",
+    # a roomy start size: the home hook lays out its panes before any client is attached
+    tmux("new-session", "-d", "-s", MAIN, "-n", "home", "-x", "200", "-y", "50", "-c", HOME, "-e", f"DECK_HOME={HOME}",
          f"{DECK} home", check=True)
     tmux("set", "-w", "-t", f"{MAIN}:0", "@deck_id", "home")
     tmux("set", "-w", "-t", f"{MAIN}:0", "@title", "home")
