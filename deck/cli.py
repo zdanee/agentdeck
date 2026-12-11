@@ -230,7 +230,7 @@ def cmd_web(a):
     from . import web
     if a and a[0] == "serve":
         return web.main()
-    subprocess.run(["systemctl", "--user", "start", "deck-web.service"])
+    subprocess.run([*core.SYSTEMCTL, "start", "deck-web.service"])
     print(web.url())
     if "--open" in a:
         subprocess.Popen(["xdg-open", web.url()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -369,14 +369,16 @@ def cmd_usage(a):
 
 
 def cmd_pane_agent(a):
-    # the agent pane: run claude inside fish, keep the shell when it exits
-    os.execvp("fish", ["fish", "-C", a[0]])
+    # the agent pane: run the agent inside the shell, keep the shell when it exits
+    if os.path.basename(core.SHELL) == "fish":
+        os.execvp(core.SHELL, [core.SHELL, "-C", a[0]])
+    os.execvp(core.SHELL, [core.SHELL, "-c", f"{a[0]}; exec {core.SHELL} -l"])
 
 
 def cmd_stop():
     if input("stop the deck? every agent in it stops (type yes): ").strip() != "yes":
         return
-    subprocess.run(["systemctl", "--user", "stop", "deck.service"])
+    subprocess.run([*core.SYSTEMCTL, "stop", "deck.service"])
 
 
 def cmd_peer(a):
@@ -410,7 +412,7 @@ def cmd_peer(a):
             die("the local model is not running (ollama): sudo pacman -S ollama-vulkan && "
                 "sudo systemctl enable --now ollama && ollama pull " + core.LOCAL_MODEL.split("/", 1)[1])
     model = core.LOCAL_MODEL if local else "opencode/big-pickle"
-    env = {**os.environ, "OPENCODE_CONFIG": core.OPENCODE_CONF,
+    env = {**os.environ, "OPENCODE_CONFIG": core.rendered("opencode.json"),
            "DECK_PEER_DEPTH": str(int(os.environ.get("DECK_PEER_DEPTH", "0")) + 1)}
     cmd = [core.opencode_bin(), "run", "-m", model, "--agent", "peer", "--dir", os.getcwd()]
     for f in files:

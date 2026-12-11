@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 import os, sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+CODE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.insert(0, CODE)
+# vendored Python packages (textual-image; on Dr w(AI)tson also a newer Textual than the distro's)
+if os.path.isdir(os.path.join(CODE, "vendor", "py")):
+    sys.path.insert(1, os.path.join(CODE, "vendor", "py"))
 from deck.cli import main
 main()

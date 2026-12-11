@@ -126,3 +126,21 @@ Closing a tab asks first; prefix + & too.
 Tests: `test/cdp.py URL --eval JS --shot FILE` (headless Brave over CDP).
 
 Install: `bin/deck` -> ~/.local/bin/deck, systemd/*.service -> ~/.config/systemd/user (enabled).
+
+## Other machines (Dr w(AI)tson)
+
+Nothing in the code assumes `~/claude/agentdeck`: the tmux server gets `DECK_BIN` (path of
+`bin/deck`) in its environment, and `conf/claude-settings.json.in` / `conf/opencode.json` are filled
+in (`@DECK@`, `@CODE@`) into the state folder. Optional environment:
+
+| variable | default | |
+|---|---|---|
+| `DECK_HOME` | `~/claude` | home base (projects below it, state in `.deck`) |
+| `DECK_SHELL` | `fish` | shell pane and the shell around the agent |
+| `DECK_LAUNCHER` | none | agents start as `LAUNCHER KIND CMD...` (credentials, trust, own models) |
+| `DECK_SYSTEMD` | user | `system`: deck.service is a system unit |
+| `DECK_HOME_HOOK` | none | run with the home window id once the home tab exists (extra panes) |
+
+`vendor/py` is put on `sys.path` by `bin/deck` (textual-image here; the Dr w(AI)tson image also puts
+a newer Textual there). `conf/claude-settings.json` is the old literal file, kept for tabs started
+before the template existed.

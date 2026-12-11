@@ -5,7 +5,7 @@
   "autoupdate": false,
   "share": "disabled",
   "instructions": [
-    "/home/zdanee/claude/agentdeck/conf/opencode-agents.md"
+    "@CODE@/conf/opencode-agents.md"
   ],
   "permission": {
     "edit": "ask",

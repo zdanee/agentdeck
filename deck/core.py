@@ -20,6 +20,12 @@ CONF = os.path.join(CODE, "conf", "tmux.conf")
 SOCKET = "deck"
 MAIN = "main"
 DECK = os.path.join(CODE, "bin", "deck")
+os.environ.setdefault("DECK_BIN", DECK)        # tmux.conf runs "$DECK_BIN ..."
+# where the deck differs per machine (all optional; Dr w(AI)tson sets them in /etc/drwatson/deck.env)
+SHELL = os.environ.get("DECK_SHELL", "fish")                 # the shell pane / around the agent
+LAUNCHER = os.environ.get("DECK_LAUNCHER", "")               # "LAUNCHER KIND CMD..." starts agents
+SYSTEMCTL = ["systemctl"] if os.environ.get("DECK_SYSTEMD") == "system" else ["systemctl", "--user"]
+HOME_HOOK = os.environ.get("DECK_HOME_HOOK", "")             # run once the home tab exists
 
 
 def now():
@@ -180,9 +186,30 @@ def opencode_bin():
     return shutil.which("opencode") or os.path.expanduser("~/.opencode/bin/opencode")
 
 
+def rendered(name):
+    """conf/NAME with @DECK@ / @CODE@ filled in, written to the state folder"""
+    src = open(os.path.join(CODE, "conf", name)).read().replace("@DECK@", DECK).replace("@CODE@", CODE)
+    dst = os.path.join(STATE, name)
+    try:
+        if open(dst).read() == src:
+            return dst
+    except OSError:
+        pass
+    os.makedirs(STATE, exist_ok=True)
+    with open(dst + ".tmp", "w") as f:
+        f.write(src)
+    os.replace(dst + ".tmp", dst)
+    return dst
+
+
 def agent_cmd(resume=None, extra=None, agent="claude", remote=None):
+    cmd = _agent_cmd(resume, extra, agent, remote)
+    return f"{LAUNCHER} {agent} {cmd}" if LAUNCHER else cmd
+
+
+def _agent_cmd(resume=None, extra=None, agent="claude", remote=None):
     if agent in ("opencode", "local"):
-        cmd = f"env OPENCODE_CONFIG={shlex.quote(OPENCODE_CONF)} {shlex.quote(opencode_bin())}"
+        cmd = f"env OPENCODE_CONFIG={shlex.quote(rendered('opencode.json'))} {shlex.quote(opencode_bin())}"
         if agent == "local":
             cmd += f" -m {shlex.quote(LOCAL_MODEL)}"
         if resume:
@@ -190,7 +217,7 @@ def agent_cmd(resume=None, extra=None, agent="claude", remote=None):
         return cmd
     cmd = "claude" + (f" --resume {shlex.quote(resume)}" if resume else "")
     cmd += " --append-system-prompt " + shlex.quote(PROMPT)
-    cmd += " --settings " + shlex.quote(os.path.join(CODE, "conf", "claude-settings.json"))
+    cmd += " --settings " + shlex.quote(rendered("claude-settings.json"))
     if remote:     # Remote Control: the session also shows in claude.ai/code and the Claude app
         cmd += " --remote-control " + shlex.quote(remote[:60])
     if extra:
@@ -265,7 +292,7 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     tmux("set", "-p", "-t", viewer, "@role", "viewer")
     tmux("select-pane", "-t", viewer, "-T", "context")
     shell = tmux("split-window", "-v", "-d", "-P", "-F", "#{pane_id}", "-l", "30%", "-t", viewer,
-                 "-c", cwd, *env, "fish", check=True)
+                 "-c", cwd, *env, SHELL, check=True)
     tmux("set", "-p", "-t", shell, "@role", "shell")
     tmux("select-pane", "-t", shell, "-T", "shell")
     tmux("select-pane", "-t", agent_pane)
@@ -283,7 +310,7 @@ def ensure_main():
         return
     if not server_up():
         # normally systemd starts the server; fall back to a plain one
-        subprocess.run(["systemctl", "--user", "start", "deck.service"], capture_output=True)
+        subprocess.run([*SYSTEMCTL, "start", "deck.service"], capture_output=True)
         for _ in range(20):
             if server_up():
                 break
@@ -292,6 +319,9 @@ def ensure_main():
          f"{DECK} home", check=True)
     tmux("set", "-w", "-t", f"{MAIN}:0", "@deck_id", "home")
     tmux("set", "-w", "-t", f"{MAIN}:0", "@title", "home")
+    if HOME_HOOK:      # e.g. Dr w(AI)tson: its setup panel + a shell next to the desk
+        subprocess.run([HOME_HOOK, tmux("display", "-p", "-t", f"{MAIN}:0", "#{window_id}")],
+                       env={**os.environ, "DECK_HOME": HOME})
 
 
 # --- pop out / push back (one tab in its own terminal window) ----------------------
