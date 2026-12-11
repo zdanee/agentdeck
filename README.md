@@ -103,6 +103,15 @@ Claude remote (roadmap C): ☁ on an overview card (web), r in the overview popu
 shows ☁; the daemon stores the session link (cards show "open in claude.ai"). Not for OpenCode tabs
 or tabs that show a background job (type /remote-control there).
 
+Images: the context pane draws real pixels (sixel through tmux 3.4+, vendored textual-image in
+vendor/py) when a terminal showing the tab reports sixel (Konsole does), else chafa text art;
+DECK_GRAPHICS=sixel|text forces one. Narrow context panes start with the item list hidden (☰).
+Browser: ttyd runs with enableSixel. While only browser views watch a tab, the daemon parks its
+context pane in the hidden tmux session "parked" (the web page has its own context panel, now with a
+vertical item list and image thumbnails, ☰ folds it); a terminal client on the tab brings it back.
+Clicks in the home desk / overview popup switch the client that clicked (core.goto); in a browser
+the page is asked to select the tab, so the home view stays home.
+
 Overview: Esc / q / ✕ close; x sends Esc to the selected agent's prompt.
 
 Keys: F1 home, F2 access, F3 case, F4 overview, F5/F6 previous/next tab, F11 zoom pane, Alt+arrows move, Ctrl+Alt+arrows resize.

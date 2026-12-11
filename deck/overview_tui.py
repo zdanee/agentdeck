@@ -154,7 +154,7 @@ class OverviewApp(App):
 
     def action_open(self):
         if self.sel:
-            core.tmux("select-window", "-t", self.sel["wid"])
+            core.goto(self.sel["wid"])
             if not self.loop:
                 self.exit()
 

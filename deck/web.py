@@ -57,7 +57,8 @@ def state():
                          "count": len(outputs.items(tab)) if tab != "home" else 0,
                          "restart": w["@restart"] == "1", "case": w["@case"], "popped": w["popped"],
                          "color": w["@color"] if re.fullmatch(r"#[0-9a-fA-F]{6}", w["@color"] or "") else ""})
-    return {"tabs": tabs, "home": core.HOME, "running": core.running()}
+    return {"tabs": tabs, "home": core.HOME, "running": core.running(),
+            "goto": core.load(core.GOTO, None)}
 
 
 def projects():
@@ -107,7 +108,7 @@ def start_ttyd():
     if os.path.exists(TTYD_SOCK):
         os.remove(TTYD_SOCK)
     _ttyd = subprocess.Popen(["ttyd", "-i", TTYD_SOCK, "-b", "/tty", "-W", "-a", "-O",
-                              "-t", "fontSize=14", "-t", "disableLeaveAlert=true",
+                              "-t", "fontSize=14", "-t", "disableLeaveAlert=true", "-t", "enableSixel=true",
                               "-t", "titleFixed=Agent Deck",
                               "-t", 'theme={"background":"#0b1118"}',
                               core.DECK, "web-attach"],

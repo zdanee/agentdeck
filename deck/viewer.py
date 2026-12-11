@@ -1,6 +1,8 @@
 """the context pane of a tab: a list of what the agent showed, and a preview.
 
-text / markdown / code are rendered as text, images and 3D snapshots through chafa.
+text / markdown / code are rendered as text. Images and 3D snapshots are real pixels (sixel, through
+tmux) when a terminal looking at this tab supports it, otherwise chafa text art. DECK_GRAPHICS=
+sixel|text forces one.
 mouse: click an item to view it; buttons open it full size or delete it."""
 import os, re, subprocess
 
@@ -24,6 +26,55 @@ def chafa(path, w, h):
         return Text.from_ansi(CURSOR.sub("", r.stdout))
     except (OSError, subprocess.TimeoutExpired) as e:
         return Text(f"chafa failed: {e}")
+
+
+VENDOR = os.path.join(core.CODE, "vendor", "py")
+
+
+def graphics():
+    """'sixel' when a client showing this tab (or, if none, any client) can draw sixel images"""
+    force = os.environ.get("DECK_GRAPHICS")
+    if force in ("sixel", "text"):
+        return force
+    try:
+        wid = core.tmux("display", "-p", "-t", os.environ.get("TMUX_PANE", ""), "#{window_id}")
+        rows = [l.split(" ", 1) for l in core.tmux("list-clients", "-F", "#{window_id} #{client_termfeatures}").splitlines()]
+    except Exception:
+        return "text"
+    mine = [f for w, f in rows if w == wid]
+    pool = mine or [f for _, f in rows]
+    return "sixel" if any("sixel" in f.split(",") for f in pool) else "text"
+
+
+def fit(path, w, h):
+    """cells (cols, rows) for the image inside w x h, keeping its shape (a cell is ~1:2)"""
+    try:
+        from PIL import Image as PILImage
+        iw, ih = PILImage.open(path).size
+    except Exception:
+        return w, h
+    cols, rows = w, max(1, round(w * ih / iw / 2))
+    if rows > h:
+        rows, cols = h, max(1, round(h * 2 * iw / ih))
+    return cols, rows
+
+
+def picture(path, w, h):
+    """a widget showing the image file: sixel pixels or chafa symbols"""
+    mode = graphics()
+    if os.environ.get("DECK_VIEWER_DEBUG"):
+        with open(os.path.join(core.STATE, "viewer-debug.log"), "a") as f:
+            f.write(f"{path} mode={mode} fit={fit(path, w, h)} box={w}x{h}\n")
+    if mode == "sixel":
+        try:
+            from textual_image.widget import SixelImage     # loaded (and probed) in main()
+            cols, rows = fit(path, w, h)
+            img = SixelImage(path)
+            img.styles.width, img.styles.height = cols, rows
+            return img
+        except Exception as e:      # fall back to text art
+            return Static(Text.assemble(chafa(path, w, h), f"\n(sixel failed: {e})"))
+    return Static(chafa(path, w, h))
 
 
 class Viewer(App):
@@ -93,6 +144,14 @@ class Viewer(App):
     # --- preview ---
     def show(self, it):
         self.sel = it
+        if it["kind"] in ("image", "model") and not getattr(self, "_settled", False):
+            # the first layout pass is still moving things: a sixel drawn now would be painted over
+            if not getattr(self, "_pending", None):
+                def go():
+                    self._settled, self._pending = True, None
+                    self.show(self.sel)
+                self._pending = self.set_timer(0.6, go)
+            return
         self.query_one("#title", Label).update(f"{ICON.get(it['kind'], '')} {it['title']}  ·  {it['time']}")
         pv = self.query_one("#preview", VerticalScroll)
         pv.remove_children()
@@ -103,10 +162,10 @@ class Viewer(App):
             if it["kind"] == "markdown":
                 pv.mount(Markdown(open(path, errors="replace").read(200_000)))
             elif it["kind"] == "image":
-                pv.mount(Static(chafa(path, w, h)))
+                pv.mount(picture(path, w, h))
             elif it["kind"] == "model":
                 png = outputs.render_model(path, path + ".preview.png")
-                pv.mount(Static(chafa(png, w, h) if png else Text("could not render this model")))
+                pv.mount(picture(png, w, h - 1) if png else Static(Text("could not render this model")))
                 pv.mount(Static(Text("open: rotate it in a 3D window (or the web view)", style="dim")))
             elif it["kind"] == "code":
                 pv.mount(Static(Syntax.from_path(path, line_numbers=True, word_wrap=False, theme="monokai")))
@@ -123,8 +182,16 @@ class Viewer(App):
                 self.show(it)
 
     def on_resize(self, ev):
+        # a narrow pane: the list starts hidden so the preview gets the width (☰ shows it)
+        narrow = ev.size.width < 72
+        if narrow != getattr(self, "_narrow", None):
+            self._narrow = narrow
+            self.query_one("#list").set_class(narrow, "hidden")
         if self.sel and self.sel["kind"] in ("image", "model"):
-            self.call_after_refresh(self.show, self.sel)
+            # redraw once the layout has settled: text painted over a sixel image erases it
+            if getattr(self, "_redraw", None):
+                self._redraw.stop()
+            self._redraw = self.set_timer(0.4, lambda: self.show(self.sel))
 
     def on_button_pressed(self, ev):
         {"b-list": self.action_toggle_list, "b-open": self.action_open, "b-del": self.action_delete}[ev.button.id]()
@@ -156,6 +223,14 @@ class Viewer(App):
 
 
 def main(tab=None):
+    # textual-image asks the terminal about graphics and cell size at import; that has to happen
+    # before Textual owns the terminal, or the answer is lost and the viewer hangs
+    import sys
+    sys.path.insert(0, VENDOR)
+    try:
+        import textual_image.widget  # noqa: F401
+    except Exception:
+        pass
     tab = tab or core.current_tab()
     if not tab:
         raise SystemExit("no tab: run inside a deck tab or pass the tab id")

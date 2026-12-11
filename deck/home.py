@@ -395,7 +395,7 @@ class Home(App):
         kind, rest = bid.split("-", 1)
         try:
             if kind == "j":
-                core.tmux("select-window", "-t", "@" + rest)
+                core.goto("@" + rest, core.window_of("home"))
             elif kind == "w":
                 tab, key = rest.rsplit("-", 1)
                 overview.answer(tab, key)
@@ -441,17 +441,18 @@ class Home(App):
     def on_data_table_row_selected(self, ev):
         key = ev.row_key.value
         if ev.data_table.id == "tabs":
-            core.tmux("select-window", "-t", key)
+            core.goto(key, core.window_of("home"))
         elif key == "__new__":
             self.action_new()
         elif key in self.opened:
-            core.tmux("select-window", "-t", self.opened[key])
+            core.goto(self.opened[key], core.window_of("home"))
         else:
             title = None
             for it in claude.past_sessions(self.cwd):
                 if it["session"] == key:
                     title = it["title"]
-            core.open_tab(self.cwd, resume=key, title=title)
+            tab = core.open_tab(self.cwd, resume=key, title=title, select=False)
+            core.goto(core.window_of(tab), core.window_of("home"))
 
     def on_button_pressed(self, ev):
         b = ev.button.id or ""
@@ -478,7 +479,8 @@ class Home(App):
         title = None
         if agent != "claude":
             title = f"{os.path.basename(self.cwd)} · {'OpenCode' if agent == 'opencode' else 'local model'}"
-        core.open_tab(self.cwd, agent=agent, title=title)
+        tab = core.open_tab(self.cwd, agent=agent, title=title, select=False)
+        core.goto(core.window_of(tab), core.window_of("home"))
 
     async def action_reload(self):
         self.load_projects()

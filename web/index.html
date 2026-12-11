@@ -45,6 +45,7 @@
 <div id="ctx-handle" title="drag to resize, double-click to fold"></div>
 <section id="ctx">
   <header>
+    <button id="list-btn" class="icon" title="show / hide the list of items">☰</button>
     <span id="ctx-title">Context</span>
     <span class="spacer"></span>
     <button id="case-btn" class="icon" title="case: what this tab works on, its timeline and notes">📁</button>
@@ -53,9 +54,9 @@
     <button id="ctx-del" class="icon" title="delete this item">✕</button>
     <button id="fold-ctx" class="icon" title="fold the context panel">▶</button>
   </header>
-  <div id="ctx-items"></div>
+  <div id="ctx-body"><div id="ctx-items"></div>
   <div id="ctx-view"><div class="empty">The agent puts things here with <code>deck show FILE</code> or
-    <code>deck note TEXT</code>: notes, code, images, 3D models.</div></div>
+    <code>deck note TEXT</code>: notes, code, images, 3D models.</div></div></div>
 </section>
 <div id="ctx-mini" title="show the context panel">◀<span id="ctx-count"></span></div>
 

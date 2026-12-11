@@ -111,6 +111,28 @@ def _tick(prev, live, spid, reg):
             core.apply_color(w["window_id"], c)
             if w["@deck_id"] in reg:
                 reg[w["@deck_id"]]["color"] = c; changed = True
+    # browser-only watchers: park the context pane (the web page has its own context panel);
+    # as soon as a terminal shows the tab, it comes back
+    watchers = {}
+    for c in core.fmt_rows("list-clients", ["window_id", "session_name"]):
+        watchers.setdefault(c["window_id"], []).append(c["session_name"].startswith("web-"))
+    for w in core.windows():
+        tab = w["@deck_id"]
+        if tab in ("", "home"):
+            continue
+        seen_by = watchers.get(w["window_id"])
+        try:
+            if seen_by and all(seen_by):
+                if core.pane_by_role(tab, "viewer"):
+                    core.park_viewer(tab)
+            elif seen_by and core.parked_viewer(tab):
+                core.unpark_viewer(tab)
+        except Exception:
+            pass
+    # parked context panes of tabs that are gone
+    for r in core.fmt_rows("list-panes", ["pane_id", "@park_of", "session_name"], "-a"):
+        if r["session_name"] == core.PARK and r["@park_of"] and r["@park_of"] not in seen:
+            core.tmux("kill-pane", "-t", r["pane_id"])
     # Remote Control tabs: catch the claude.ai/code link while it is on screen
     for w in core.windows():
         r = reg.get(w["@deck_id"])

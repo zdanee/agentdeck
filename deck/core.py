@@ -331,3 +331,64 @@ def open_terminal(cmd):
     term = shutil.which("konsole")
     args = [term, "-e", *cmd] if term else ["xdg-terminal-exec", *cmd]
     subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+# --- switching tabs from inside a deck UI (home desk, overview popup) -----------------
+
+GOTO = os.path.join(STATE, "run", "web-goto.json")
+
+
+def goto(wid, from_window=None):
+    """show window wid to the user who clicked. A plain select-window would hit whatever
+    session tmux used last - in the browser that is the hidden session behind the home view,
+    which then shows the tab instead of home. So: take the most recently active client that is
+    looking at from_window (else any); a terminal client is switched, a browser view is asked
+    (through /api/state) to select the tab in the page."""
+    rows = fmt_rows("list-clients", ["client_activity", "client_name", "session_name", "window_id"])
+    pool = [r for r in rows if from_window and r["window_id"] == from_window] or rows
+    if not pool:
+        tmux("select-window", "-t", wid)
+        return
+    c = max(pool, key=lambda r: int(r["client_activity"] or 0))
+    if c["session_name"].startswith("web-"):
+        os.makedirs(os.path.dirname(GOTO), exist_ok=True)
+        save(GOTO, {"wid": wid, "t": time.time()})
+        return
+    if tmux("display", "-p", "-t", wid, "#{session_name}").startswith("pop-"):
+        tmux("switch-client", "-c", c["client_name"], "-t", wid)
+        return
+    tmux("select-window", "-t", f"{c['session_name']}:{wid}")
+
+
+# --- the context pane is parked while only browsers watch a tab ----------------------
+
+PARK = "parked"
+
+
+def parked_viewer(tab):
+    """pane id of the tab's context pane while it is parked (else None)"""
+    for r in fmt_rows("list-panes", ["pane_id", "@park_of", "session_name"], "-a"):
+        if r["@park_of"] == tab and r["session_name"] == PARK:
+            return r["pane_id"]
+    return None
+
+
+def park_viewer(tab):
+    """move the context pane out of the tab (the browser has its own context panel)"""
+    v = pane_by_role(tab, "viewer")
+    if not v:
+        return
+    if subprocess.run(["tmux", "-L", SOCKET, "has-session", "-t", f"={PARK}"], capture_output=True).returncode:
+        tmux("new-session", "-d", "-s", PARK, "-n", "keep", "sleep", "infinity")
+    tmux("set", "-p", "-t", v, "@park_of", tab)
+    tmux("break-pane", "-d", "-s", v, "-t", f"{PARK}:")
+
+
+def unpark_viewer(tab):
+    """put the context pane back above the shell pane, as it was"""
+    v = parked_viewer(tab)
+    sh = pane_by_role(tab, "shell")
+    if not v or not sh:
+        return
+    tmux("join-pane", "-d", "-v", "-b", "-l", "70%", "-s", v, "-t", sh)
+    tmux("set", "-p", "-u", "-t", v, "@park_of")

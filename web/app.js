@@ -20,6 +20,12 @@ async function refresh() {
   let s;
   try { s = await (await fetch("/api/state")).json(); } catch { return; }
   tabs = s.tabs;
+  // a click in the home desk (or overview popup) shown in this page: select that tab here
+  if (window.lastGoto === undefined) window.lastGoto = s.goto ? s.goto.t : 0;
+  if (s.goto && s.goto.t > window.lastGoto && !SOLO) {
+    window.lastGoto = s.goto.t;
+    if (tabs.find(t => t.wid === s.goto.wid)) setTimeout(() => select(s.goto.wid), 0);
+  }
   if (SOLO && SOLO !== "overview") document.title = (tabs.find(t => t.wid === SOLO) || {}).title || "Agent Deck";
   if (active !== "overview" && !tabs.find(t => t.wid === active)) active = (tabs.find(t => t.id !== "home") || tabs[0] || {}).wid || null;
   renderTabs();
@@ -159,11 +165,14 @@ async function loadItems() {
 const ICON = { text: "≡", markdown: "¶", code: "‹›", image: "▣", model: "◆", log: "≡" };
 function renderItems() {
   const box = $("#ctx-items"); box.innerHTML = "";
+  const t = tabOf(active);
   for (const it of [...items].reverse()) {
-    const c = document.createElement("span");
-    c.className = "chip" + (sel && sel.n === it.n ? " on" : "");
-    c.textContent = `${ICON[it.kind] || "·"} ${it.title}`;
+    const c = document.createElement("div");
+    c.className = "it" + (sel && sel.n === it.n ? " on" : "");
     c.title = `${it.title} · ${it.time}`;
+    c.innerHTML = `<span class="k">${ICON[it.kind] || "·"}</span><div class="m"><div class="t">${esc(it.title)}</div>
+      <div class="tm">${esc((it.time || "").slice(0, 5))} · ${it.kind}</div>
+      ${it.kind === "image" && t ? `<img loading="lazy" src="/api/file/${t.id}/${it.n}" alt="">` : ""}</div>`;
     c.onclick = () => showItem(it);
     box.appendChild(c);
   }
@@ -201,6 +210,8 @@ function showItem(it) {
   }
 }
 
+$("#list-btn").onclick = () => { document.body.classList.toggle("list-hidden"); localStorage.setItem("deck-list-hidden", document.body.classList.contains("list-hidden") ? "1" : ""); };
+if (localStorage.getItem("deck-list-hidden")) document.body.classList.add("list-hidden");
 $("#ctx-open").onclick = () => sel && post("/api/open", { tab: tabOf(active).id, n: sel.n });
 $("#ctx-del").onclick = async () => {
   if (!sel || !confirm(`Delete "${sel.title}" from the context?`)) return;
