@@ -165,3 +165,8 @@ in (`@DECK@`, `@CODE@`) into the state folder. Optional environment:
 `vendor/py` is put on `sys.path` by `bin/deck` (textual-image here; the Dr w(AI)tson image also puts
 a newer Textual there). `conf/claude-settings.json` is the old literal file, kept for tabs started
 before the template existed.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Bundled third-party code (`vendor/py/textual_image`, LGPL-3.0-or-later;
+`web/vendor/three`, MIT) keeps its own license.
