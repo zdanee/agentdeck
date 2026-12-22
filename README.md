@@ -3,6 +3,33 @@
 A tmux harness for many Claude Code sessions on this machine (the local cousin of Dr w(AI)tson).
 Home base: `~/claude` by default (state in `<home base>/.deck/`).
 
+## Screenshots
+
+**A tab in the terminal:** the agent on the left; the context pane (what the agent shows you: images,
+notes, code, 3D models) and a shell in the project folder on the right. The bar on top has one box
+per session with its state (● working, ◐ waiting for you, ○ idle).
+
+![Terminal view](docs/screenshots/terminal.png)
+
+**The same in the browser** (`deck web`): sessions on the left, the context items as a list with previews.
+
+![Browser view](docs/screenshots/browser.png)
+
+**Home:** projects, their past sessions, the open tabs and the notification center: questions agents
+left with `deck ask` (answer with a button or text, jump to the tab, dismiss) and agents waiting at a prompt.
+The windows tile themselves (Tile ✓) until you move one.
+
+![Home desk](docs/screenshots/home.png)
+
+**Overview** (bar → overview): every session at a glance; a waiting question can be answered with 1-9
+without opening its tab, and any agent can get a message.
+
+![Overview](docs/screenshots/overview.png)
+
+**Settings** (home → Settings): terminal or browser, panes, shell, the autopilot overseer, and uninstall.
+
+![Settings](docs/screenshots/settings.png)
+
 ## Install
 
 Debian / Ubuntu / Pop!_OS / Mint, Fedora / RHEL, Arch / Manjaro / CachyOS, openSUSE. As your normal user:

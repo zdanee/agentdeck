@@ -632,7 +632,7 @@ def main():
                 opts.append(rest[i + 1]); i += 2
             else:
                 q.append(rest[i]); i += 1
-        if not q or not tab or tab == "home":
+        if not q or not tab or tab == "home" or q[0] in ("-h", "--help", "help"):
             die('deck ask "QUESTION" [-o OPTION]...   (from inside a deck tab)')
         notify.ask(tab, " ".join(q), opts)
         print("asked. The user's answer will arrive later as a message starting with [deck]; "
