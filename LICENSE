@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Bundled third-party code keeps its own license:
-- vendor/py/textual_image: LGPL-3.0-or-later (vendor/py/textual_image-*.dist-info/licenses/)
-- web/vendor/three: MIT (web/vendor/three/LICENSE)

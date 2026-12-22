@@ -168,5 +168,5 @@ before the template existed.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Bundled third-party code (`vendor/py/textual_image`, LGPL-3.0-or-later;
+MIT, see [LICENSE](LICENSE). Bundled third-party code ([THIRD_PARTY.md](THIRD_PARTY.md)) (`vendor/py/textual_image`, LGPL-3.0-or-later;
 `web/vendor/three`, MIT) keeps its own license.
