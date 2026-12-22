@@ -77,7 +77,7 @@ def endpoint(cfg, name):
 
 
 def split_model(ref):
-    """'office/qwen3:32b' -> ('office', 'qwen3:32b')"""
+    """'server/qwen3:32b' -> ('server', 'qwen3:32b')"""
     ep, _, model = (ref or "").partition("/")
     return ep, model
 

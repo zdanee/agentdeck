@@ -1,3 +1,9 @@
 *.pyc
 __pycache__/
 .venv/
+# never publish local state: deck state and cases, logs, exported session lists, local Claude settings
+.deck/
+.claude/
+*.log
+*.pid
+agentdeck-sessions-*.md

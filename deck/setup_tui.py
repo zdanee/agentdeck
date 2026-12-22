@@ -23,7 +23,7 @@ STEPS = ["claude", "projects", "agents", "settings", "done"]
 CLAUDE_INSTALL = "curl -fsSL https://claude.ai/install.sh | bash"
 OPENCODE_INSTALL = "curl -fsSL https://opencode.ai/install | bash"
 PRESETS = {"ollama": ("ollama", "http://127.0.0.1:11434/v1"), "llamacpp": ("llama-cpp", "http://127.0.0.1:8080/v1"),
-           "lmstudio": ("lm-studio", "http://127.0.0.1:1234/v1"), "network": ("office", "http://192.168.1.50:11434/v1")}
+           "lmstudio": ("lm-studio", "http://127.0.0.1:1234/v1"), "network": ("server", "http://my-server:11434/v1")}
 
 
 def sh(*cmd, timeout=20):
