@@ -77,6 +77,10 @@ def add(tab, src=None, text=None, kind=None, title=None, name=None):
                 "title": title or first.lstrip("# ")[:60], "file": os.path.basename(dst)}
     with open(os.path.join(d, "index.jsonl"), "a") as f:
         f.write(json.dumps(item, ensure_ascii=False) + "\n")
+    try:
+        core.ensure_viewer(tab)     # the context pane may be hidden in the settings
+    except Exception:
+        pass
     return item
 
 

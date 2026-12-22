@@ -43,26 +43,6 @@
       "echo *": "allow"
     }
   },
-  "provider": {
-    "ollama": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Ollama (this PC, offline)",
-      "options": {
-        "baseURL": "http://127.0.0.1:11434/v1"
-      },
-      "models": {
-        "qwen3:4b": {
-          "name": "Qwen3 4B (local)",
-          "limit": {
-            "context": 16384,
-            "output": 4096
-          },
-          "tool_call": true,
-          "reasoning": true
-        }
-      }
-    }
-  },
   "agent": {
     "peer": {
       "description": "Read-only second opinion for the deck (deck peer)",

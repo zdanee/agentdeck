@@ -101,13 +101,23 @@ def render_text(it, path):
 _ttyd = None
 
 
+def ttyd_bin():
+    """ttyd from PATH, or the static build install.sh puts in ~/.local/bin (not always on a service's PATH)"""
+    import shutil
+    return shutil.which("ttyd") or shutil.which("ttyd", path=os.path.expanduser("~/.local/bin"))
+
+
 def start_ttyd():
     global _ttyd
+    if not ttyd_bin():
+        print("ttyd is not installed: the web page works, but without terminals "
+              "(install the ttyd package, or run install.sh again)", flush=True)
+        return
     os.makedirs(RUN, mode=0o700, exist_ok=True)
     os.chmod(RUN, 0o700)
     if os.path.exists(TTYD_SOCK):
         os.remove(TTYD_SOCK)
-    _ttyd = subprocess.Popen(["ttyd", "-i", TTYD_SOCK, "-b", "/tty", "-W", "-a", "-O",
+    _ttyd = subprocess.Popen([ttyd_bin(), "-i", TTYD_SOCK, "-b", "/tty", "-W", "-a", "-O",
                               "-t", "fontSize=14", "-t", "disableLeaveAlert=true", "-t", "enableSixel=true",
                               "-t", "titleFixed=Agent Deck",
                               "-t", 'theme={"background":"#0b1118"}',

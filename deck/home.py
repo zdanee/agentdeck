@@ -3,9 +3,11 @@ notification center (questions agents left for you, and agents waiting at a perm
 
 Every window moves (drag its top border) and resizes (drag its right or bottom border, or the ◢
 corner). The arrangement is kept as fractions of the screen, so it follows other display sizes;
-it is saved between runs, and named arrangements can be saved, loaded and deleted. Tile arranges
-the windows for the current shape of the screen (wide or tall)."""
-import os, time
+it is saved between runs, and named arrangements can be saved, loaded and deleted. Tile is a
+toggle (on by default): while it is on, the windows are tiled for the current shape of the screen
+(wide or tall) whenever home gets the focus or the screen changes size. Moving or resizing a
+window, or loading a saved arrangement, turns it off."""
+import os, shlex, shutil, time
 
 from rich.text import Text
 from textual import events
@@ -30,6 +32,10 @@ def projects():
     for d in sorted(os.listdir(core.HOME), key=str.lower):
         p = os.path.join(core.HOME, d)
         if not d.startswith(".") and os.path.isdir(p):
+            out.append(p)
+    for p in core.CFG.get("projects", []):          # imported / added in deck setup
+        p = os.path.abspath(os.path.expanduser(p))
+        if p not in out and os.path.isdir(p):
             out.append(p)
     for t in core.registry().values():
         if t.get("cwd") and t["cwd"] not in out and os.path.isdir(t["cwd"]):
@@ -93,6 +99,7 @@ class Panel(Vertical):
             return
         self.app.raise_panel(self)
         self.start = (ev.screen_x, ev.screen_y, *self.app.cells(self.key))
+        self.moved = False
         self.add_class("drag")
         self.capture_mouse()
         ev.stop()
@@ -102,6 +109,8 @@ class Panel(Vertical):
             return
         sx, sy, x, y, w, h = self.start
         dx, dy = ev.screen_x - sx, ev.screen_y - sy
+        if dx or dy:
+            self.moved = True
         if self.mode == "move":
             self.app.place(self.key, x + dx, y + dy, w, h)
         else:
@@ -112,6 +121,8 @@ class Panel(Vertical):
             self.mode = None
             self.remove_class("drag")
             self.release_mouse()
+            if self.moved:
+                self.app.set_tile(False)      # a hand-made arrangement: no more automatic tiling
             self.app.save_layout()
 
 
@@ -123,7 +134,7 @@ class Home(App):
     #bar2 { width: auto; height: 1; }
     #bar.narrow #bar1, #bar.narrow #bar2 { width: 100%; }
     #bar Label { padding: 0 1 0 0; text-style: bold; color: $warning; }
-    #bar Button { margin: 0 0 0 1; }
+    #bar Button { margin: 0 0 0 1; width: auto; min-width: 4; }
     #bar Select { width: 22; margin: 0 0 0 1; }
     #bar #agent { width: 36; }
     #bar Input { width: 16; margin: 0 0 0 1; }
@@ -140,9 +151,10 @@ class Home(App):
     .card .ans { width: 1fr; }
     #empty { color: $text-muted; padding: 1 1; }
     #hint { height: 1; padding: 0 1; color: $text-muted; }
+    #bar Button#tile.on { background: $success; color: $text; text-style: bold; }
     """
     BINDINGS = [Binding("n", "new", "new session"), Binding("f5", "reload", "reload"),
-                Binding("t", "tile", "tile")]
+                Binding("t", "tile", "tile on/off")]
 
     def compose(self) -> ComposeResult:
         with Container(id="bar"):
@@ -152,19 +164,24 @@ class Home(App):
             yield Select([(v, k) for k, v in core.AGENTS.items()], value="claude", allow_blank=False,
                          id="agent", compact=True, tooltip="which agent a new session runs")
             yield Button("Restore", id="restore", compact=True, tooltip="open the tabs of the last snapshot")
-            yield Button("Snapshot", id="save", compact=True, tooltip="save the open sessions (cc-session)")
+            if shutil.which("cc-session"):
+                yield Button("Snapshot", id="save", compact=True, tooltip="save the open sessions (cc-session)")
           with Horizontal(id="bar2"):
             yield Select([], prompt="arrangements", id="layouts", compact=True)
             yield Input(placeholder="name…", id="lname", compact=True)
             yield Button("Save", id="lsave", compact=True, tooltip="save this arrangement under the name")
             yield Button("Del", id="ldel", compact=True, tooltip="delete the chosen arrangement")
-            yield Button("Tile", id="tile", compact=True, tooltip="arrange the windows for this screen")
+            yield Button("Settings", id="settings", compact=True,
+                         tooltip="the settings from the setup: view, panes, shell, agents, autopilot; uninstall")
+            yield Button("Tile", id="tile", compact=True,
+                         tooltip="on: the windows are tiled for this screen whenever home is shown; "
+                                 "moving or resizing a window turns it off")
         with Container(id="desk"):
             yield Panel("projects", OptionList(id="projects"), Input(placeholder="other folder…", id="other", compact=True))
             yield Panel("notify", VerticalScroll(id="nlist"))
             yield Panel("sessions", DataTable(id="sessions", cursor_type="row"))
             yield Panel("tabs", DataTable(id="tabs", cursor_type="row"))
-        yield Label("drag a window's top border to move it, its right/bottom border or ◢ to resize · t tile · n new",
+        yield Label("drag a window's top border to move it, its right/bottom border or ◢ to resize · t tile on/off · n new",
                     id="hint")
 
     # ---------------------------------------------------------------- layout
@@ -175,6 +192,7 @@ class Home(App):
         d = core.load(LAYOUT, {}) or {}
         self.saved = d.get("saved", {})
         self.frac = d.get("current") or {}
+        self.set_tile(d.get("tile", True), save=False)
         s = self.query_one("#sessions", DataTable)
         s.add_columns("", "session", "last used")
         t = self.query_one("#tabs", DataTable)
@@ -194,7 +212,7 @@ class Home(App):
 
     def apply_layout(self):
         W, H = self.desk_size()
-        if set(self.frac) != set(PANELS):
+        if self.tile or set(self.frac) != set(PANELS):
             self.frac = tiled(W, H)
         for k in PANELS:
             self.place(k, *self.cells(k), save=False)
@@ -222,26 +240,39 @@ class Home(App):
             desk.move_child(panel, after=desk.children[-1])
 
     def on_resize(self, ev):
-        self.query_one("#bar").set_class(ev.size.width < 125, "narrow")
+        self.query_one("#bar").set_class(ev.size.width < 136, "narrow")
         self.call_after_refresh(self.apply_layout)
 
     def save_layout(self):
-        core.save(LAYOUT, {"current": self.frac, "saved": self.saved})
+        core.save(LAYOUT, {"current": self.frac, "saved": self.saved, "tile": self.tile})
+
+    def set_tile(self, on, save=True):
+        self.tile = bool(on)
+        b = self.query_one("#tile", Button)
+        b.label = "Tile ✓" if self.tile else "Tile"
+        b.set_class(self.tile, "on")
+        if self.tile:
+            self.call_after_refresh(self.apply_layout)
+        if save:
+            self.save_layout()
+
+    def on_app_focus(self, ev):
+        if self.tile:                 # home came into view (tmux focus events): tile for this screen
+            self.call_after_refresh(self.apply_layout)
 
     def load_layouts(self):
         sel = self.query_one("#layouts", Select)
         sel.set_options([(n, n) for n in sorted(self.saved)])
 
     def action_tile(self):
-        self.frac = tiled(*self.desk_size())
-        self.apply_layout()
-        self.save_layout()
+        self.set_tile(not self.tile)
 
     def on_select_changed(self, ev):
         if ev.select.id == "agent":
             return
         if ev.select.id == "layouts" and ev.value in self.saved:
             self.frac = {k: list(v) for k, v in self.saved[ev.value].items()}
+            self.set_tile(False, save=False)   # a saved arrangement replaces the tiling
             self.apply_layout()
             self.save_layout()
             self.query_one("#lname", Input).value = ev.value
@@ -474,6 +505,10 @@ class Home(App):
             self.layout_del()
         elif b == "tile":
             self.action_tile()
+        elif b == "settings":
+            import threading     # the popup blocks until it closes
+            threading.Thread(target=core.popup, args=(f"{shlex.quote(core.DECK)} settings", "settings",
+                                                     core.window_of("home")), daemon=True).start()
         elif b[:2] in ("j-", "w-", "o-", "d-"):
             self.note_action(b)
 

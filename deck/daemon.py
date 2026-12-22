@@ -6,9 +6,21 @@ import os, re, subprocess, time
 from . import claude, core
 
 
+_home_fixed = 0.0
+
+
 def tick(prev):
     if not core.running():
         return prev
+    global _home_fixed
+    # the home tab is never missing (its program died, etc.); at most once a minute, so a home that
+    # cannot start never turns into a window-creating loop (that once brought the tmux server down)
+    if time.time() - _home_fixed > 60:
+        try:
+            if core.ensure_home():
+                _home_fixed = time.time()
+        except Exception:
+            pass
     live = claude.live_sessions()
     spid = core.tmux("display", "-p", "#{pid}")
     with core.registry_lock() as reg:

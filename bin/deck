@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 import os, sys
 CODE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+# installed with install.sh: the deck's own Python packages live in CODE/.venv
+VENV = os.path.join(CODE, ".venv")
+if os.path.exists(os.path.join(VENV, "bin", "python3")) and os.path.realpath(sys.prefix) != os.path.realpath(VENV):
+    os.execv(os.path.join(VENV, "bin", "python3"), [os.path.join(VENV, "bin", "python3"), os.path.realpath(__file__), *sys.argv[1:]])
 sys.path.insert(0, CODE)
 # vendored Python packages (textual-image; on Dr w(AI)tson also a newer Textual than the distro's)
 if os.path.isdir(os.path.join(CODE, "vendor", "py")):

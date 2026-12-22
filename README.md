@@ -1,7 +1,28 @@
 # Agent Deck
 
 A tmux harness for many Claude Code sessions on this machine (the local cousin of Dr w(AI)tson).
-Home base: `~/claude` (state in `~/claude/.deck/`).
+Home base: `~/claude` by default (state in `<home base>/.deck/`).
+
+## Install
+
+Debian / Ubuntu / Pop!_OS / Mint, Fedora / RHEL, Arch / Manjaro / CachyOS, openSUSE. As your normal user:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zdanee/agentdeck/main/install.sh | bash
+```
+
+It installs the missing packages (tmux, git, python3-venv; optional chafa and ttyd) with sudo,
+clones to `~/.local/share/agentdeck`, puts the Python packages in its own `.venv`, links `deck`
+into `~/.local/bin`, adds a menu entry and the systemd user units, then starts `deck setup`:
+Claude login, import of projects/sessions from a `.md` list (`deck import --template`), external
+agents (OpenCode, a local or network model server such as Ollama or llama.cpp) and settings
+(terminal or web by default, which panes a tab shows, which agent oversees autopilot).
+Run the same line again to update. Claude Code itself: https://claude.com/claude-code
+
+Later: `deck settings` (or **Settings** on the home tab) changes the same settings. Uninstall is at the
+bottom of it (or `deck uninstall`): it asks first, writes the open tabs to `~/agentdeck-sessions-<date>.md`,
+removes the services, links and the installed code, and stops the tmux server. The agents' sessions
+stay in `~/.claude`, resumable with `claude --resume` or by another harness.
 
 - `deck` opens it (Konsole, any terminal). Top bar: ⌂ home, one tab per session with a state dot
   (● working, ◐ amber = waiting for you, ○ idle, ✕ no agent), [+ new], [✕ close]. Mouse everywhere.

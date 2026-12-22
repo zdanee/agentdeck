@@ -4,7 +4,7 @@ After=deck.service
 
 [Service]
 Type=simple
-Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
-ExecStart=%h/claude/agentdeck/bin/deck web serve
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=@CODE@/bin/deck web serve
 Restart=on-failure
 RestartSec=2

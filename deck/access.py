@@ -10,7 +10,9 @@ import importlib.util, os
 
 from . import core
 
-LIB = os.path.expanduser(os.environ.get("DECK_ACCESS", "~/claude/claude-access/access.py"))
+# Claude Access's settings model: DECK_ACCESS, a checkout in ~/claude/claude-access, or the bundled copy
+_EXT = os.path.expanduser(os.environ.get("DECK_ACCESS", "~/claude/claude-access/access.py"))
+LIB = _EXT if os.path.isfile(_EXT) else os.path.join(os.path.dirname(__file__), "claude_access.py")
 _mod = None
 
 

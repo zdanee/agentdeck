@@ -10,7 +10,8 @@ PreToolUse hook (deck tabs only). With the tab's autopilot off it says nothing. 
             and gray-zone steps the judge approves - but only when the session is NOT in auto
             mode: in auto mode Claude Code's own classifier stays in charge and the overseer
             only adds questions, it never loosens anything
-  judge     a small model (claude -p, no tools) gets the case goal and the call; any error or
+  judge     the overseer (settings: Claude one-shot with a small model by default, or your own
+            model server, OpenCode, a command) gets the case goal and the call; any error or
             timeout = escalate
 
 Per project, <project>/.deck/autopilot.json may add {"approve": [regex], "escalate": [regex]}
@@ -132,6 +133,30 @@ def _project_rules(cwd):
     return d.get("approve", []), d.get("escalate", [])
 
 
+def _overseer(msg):
+    """the answer of the configured overseer (settings: autopilot.overseer) to one call"""
+    from . import config
+    ap = core.CFG.get("autopilot", {})
+    kind = ap.get("overseer") or "claude"
+    env = {k: v for k, v in os.environ.items() if k not in ("DECK_TAB", "CLAUDECODE")}
+    if kind == "endpoint":
+        return config.chat(ap.get("model") or core.LOCAL_MODEL, JUDGE_PROMPT, msg, timeout=45)
+    if kind == "opencode":
+        env["OPENCODE_CONFIG"] = core.rendered("opencode.json")
+        r = subprocess.run([core.opencode_bin(), "run", "-m", ap.get("model") or "opencode/big-pickle",
+                            "--agent", "peer", f"{JUDGE_PROMPT}\n\n{msg}"], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=90, env=env, cwd=core.STATE)
+        return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", r.stdout)
+    if kind == "command" and ap.get("command"):
+        r = subprocess.run(ap["command"], shell=True, input=f"{JUDGE_PROMPT}\n\n{msg}", capture_output=True,
+                           text=True, timeout=60, env=env, cwd=core.STATE)
+        return r.stdout
+    r = subprocess.run(["claude", "-p", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+                        "--model", JUDGE_MODEL, "--system-prompt", JUDGE_PROMPT],
+                       input=msg, capture_output=True, text=True, timeout=45, env=env, cwd=core.STATE)
+    return r.stdout
+
+
 def _judge(tab, desc, cwd):
     p, cid = cases.of_tab(tab)
     goal = ""
@@ -143,15 +168,12 @@ def _judge(tab, desc, cwd):
     if key in cache:
         return cache[key]
     msg = f"Project folder: {cwd}\n{goal}\nTool call:\n{desc[:3000]}"
-    env = {k: v for k, v in os.environ.items() if k not in ("DECK_TAB", "CLAUDECODE")}
     try:
-        r = subprocess.run(["claude", "-p", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
-                            "--model", JUDGE_MODEL, "--system-prompt", JUDGE_PROMPT],
-                           input=msg, capture_output=True, text=True, timeout=45, env=env, cwd=core.STATE)
-        m = re.search(r"\{.*\}", r.stdout, re.S)
+        out = _overseer(msg)
+        m = re.search(r"\{.*\}", out, re.S)
         d = json.loads(m.group(0)) if m else {}
         res = (d.get("decision") == "approve", str(d.get("reason", ""))[:200] or "no reason")
-    except (OSError, subprocess.TimeoutExpired, ValueError) as e:
+    except Exception as e:      # any failure = ask the user
         res = (False, f"judge failed: {e.__class__.__name__}")
     if res[0]:
         cache[key] = res

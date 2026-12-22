@@ -1,12 +1,12 @@
 [Unit]
-Description=Agent Deck status daemon (tab state, restore registry)
+Description=Agent Deck status daemon (tab states, notifications, restore registry)
 After=deck.service
 BindsTo=deck.service
 
 [Service]
 Type=simple
-Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
-ExecStart=%h/claude/agentdeck/bin/deck daemon
+Environment=PATH=%h/.local/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=@CODE@/bin/deck daemon
 Restart=always
 RestartSec=3
 

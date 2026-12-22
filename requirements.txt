@@ -1,0 +1,4 @@
+# the deck's Python packages (install.sh puts them in .venv); textual-image is vendored in vendor/py
+textual==8.2.8
+rich==15.0.0
+pillow>=10

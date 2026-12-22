@@ -1,6 +1,12 @@
 """deck: a tmux harness for many Claude Code sessions.
 
-  deck                      open the deck (attach; starts it when needed)
+  deck                      open the deck: the terminal (attach) or the web page, as set up
+  deck attach / deck open   the deck in this terminal / in a new terminal window or the browser
+  deck setup                the setup wizard: Claude login, import, agents, settings
+  deck settings             the same, opened at the settings (home: Settings); uninstall is there too
+  deck uninstall            remove Agent Deck (asks first; the sessions stay resumable)
+  deck import FILE.md       projects and sessions from a Markdown list (deck import --template)
+  deck install-units        (re)write the systemd user units for this checkout
   deck new [DIR] [--resume ID] [--title T]   new tab with claude in DIR
   deck remote on|off [TAB]  Claude Remote Control for the tab (claude.ai/code, Claude app)
   deck peer [--local] "PROMPT"  a second opinion from OpenCode (cloud, or --local: offline model)
@@ -120,6 +126,28 @@ def restore_snapshot():
 
 
 def cmd_import(a):
+    """projects + sessions from a Markdown list, or the sessions of a cc-session snapshot"""
+    if a and a[0] == "--template":
+        from . import importmd
+        text = importmd.template()
+        if len(a) > 1:
+            with open(a[1], "w") as f:
+                f.write(text)
+            print(f"written: {a[1]} - edit it, then: deck import {a[1]}")
+        else:
+            print(text, end="")
+        return
+    if a and (a[0].endswith(".md") or os.path.isfile(a[0])):
+        from . import importmd
+        parsed = importmd.parse(open(a[0]).read())
+        for line in parsed["skipped"]:
+            print(f"  skipped: {line}")
+        print(importmd.apply(parsed))
+        return
+    cmd_import_snapshot(a)
+
+
+def cmd_import_snapshot(a):
     """sessions from a cc-session snapshot (the Konsole way) as tabs"""
     snapdir = os.path.expanduser("~/.local/state/cc-session")
     boot = open("/proc/sys/kernel/random/boot_id").read().strip()
@@ -143,6 +171,38 @@ def cmd_import(a):
         core.open_tab(s["cwd"], resume=s["sessionId"], title=s.get("name"), select=False)
         opened += 1
     print(f"opened {opened} tab(s) from the snapshot of {snap['saved']}")
+
+
+def cmd_open():
+    """the menu entry: the web page, or the deck in a new terminal window"""
+    if core.CFG.get("view") == "web":
+        return cmd_web(["--open"])
+    if not core.open_terminal([core.DECK, "attach"]):
+        die("no terminal program found; run `deck` in a terminal")
+
+
+def cmd_install_units(a):
+    """render systemd/*.service for this checkout into ~/.config/systemd/user and enable them"""
+    import shutil
+    if not shutil.which("systemctl"):
+        die("no systemd here: the deck starts its tmux server itself when you run deck")
+    tmux_bin = shutil.which("tmux") or "/usr/bin/tmux"
+    dst = os.path.expanduser("~/.config/systemd/user")
+    os.makedirs(dst, exist_ok=True)
+    for f in sorted(glob.glob(os.path.join(core.CODE, "systemd", "*.service"))):
+        text = open(f).read().replace("@CODE@", core.CODE).replace("@TMUX@", tmux_bin)
+        out = os.path.join(dst, os.path.basename(f))
+        if os.path.islink(out):
+            os.unlink(out)
+        with open(out + ".new", "w") as fh:
+            fh.write(text)
+        os.replace(out + ".new", out)
+        print(f"  {out}")
+    subprocess.run(["systemctl", "--user", "daemon-reload"])
+    subprocess.run(["systemctl", "--user", "enable", "deck.service", "deck-daemon.service"], capture_output=True)
+    if "--start" in a:
+        subprocess.run(["systemctl", "--user", "start", "deck.service"])
+    print("units installed (deck.service starts with your login; deck-web.service when you use the web page)")
 
 
 def cmd_close_ask(a):
@@ -185,6 +245,7 @@ def cmd_show(a):
         if not os.path.isfile(f):
             die(f"no such file: {f}")
         it = outputs.add(tab, src=f, title=title)
+
         print(f"shown: {it['title']} ({it['kind']})")
 
 
@@ -230,7 +291,7 @@ def cmd_web(a):
     from . import web
     if a and a[0] == "serve":
         return web.main()
-    subprocess.run([*core.SYSTEMCTL, "start", "deck-web.service"])
+    core.start_service("deck-web.service", ["web", "serve"])
     print(web.url())
     if "--open" in a:
         subprocess.Popen(["xdg-open", web.url()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -375,10 +436,25 @@ def cmd_pane_agent(a):
     os.execvp(core.SHELL, [core.SHELL, "-c", f"{a[0]}; exec {core.SHELL} -l"])
 
 
+def cmd_uninstall():
+    from . import uninstall
+    print("Uninstall Agent Deck. It will:")
+    for x in uninstall.plan():
+        print(f"  - {x}")
+    print("It keeps:")
+    for x in uninstall.keeps():
+        print(f"  - {x}")
+    if input("type uninstall to go on: ").strip().lower() != "uninstall":
+        print("nothing changed")
+        return
+    uninstall.run()
+
+
 def cmd_stop():
     if input("stop the deck? every agent in it stops (type yes): ").strip() != "yes":
         return
-    subprocess.run([*core.SYSTEMCTL, "stop", "deck.service"])
+    if not core._systemctl("stop", "deck.service"):
+        core.tmux("kill-server")          # a plain server (no systemd)
 
 
 def cmd_peer(a):
@@ -405,12 +481,14 @@ def cmd_peer(a):
         if cid and (cases.get(p, cid) or {}).get("private"):
             die("this tab's case is private: use deck peer --local (nothing leaves the machine)")
     if local:
-        import urllib.request
+        from . import config
+        ep = config.endpoint(core.CFG, config.split_model(core.LOCAL_MODEL)[0])
+        if not ep:
+            die(f"no model server for {core.LOCAL_MODEL}: add one with deck setup (Agents)")
         try:
-            urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=2).read()
-        except OSError:
-            die("the local model is not running (ollama): sudo pacman -S ollama-vulkan && "
-                "sudo systemctl enable --now ollama && ollama pull " + core.LOCAL_MODEL.split("/", 1)[1])
+            config.list_models(ep["url"], ep.get("key", ""), timeout=3)
+        except (OSError, ValueError) as e:
+            die(f"the model server {ep['name']} ({ep['url']}) does not answer: {e}")
     model = core.LOCAL_MODEL if local else "opencode/big-pickle"
     env = {**os.environ, "OPENCODE_CONFIG": core.rendered("opencode.json"),
            "DECK_PEER_DEPTH": str(int(os.environ.get("DECK_PEER_DEPTH", "0")) + 1)}
@@ -478,12 +556,28 @@ def cmd_adopt(a):
 def main():
     a = sys.argv[1:]
     if not a:
+        if core.CFG.get("view") == "web" and not os.environ.get("SSH_CONNECTION"):
+            return cmd_web(["--open"])
         return attach()
     c, rest = a[0], a[1:]
     if c in ("-h", "--help", "help"):
         print(__doc__)
     elif c == "new":
         cmd_new(rest)
+    elif c == "attach":
+        attach()
+    elif c == "open":
+        cmd_open()
+    elif c == "setup":
+        from . import setup_tui
+        setup_tui.main()
+    elif c == "settings":
+        from . import setup_tui
+        setup_tui.main(settings=True)
+    elif c == "uninstall":
+        cmd_uninstall()
+    elif c == "install-units":
+        cmd_install_units(rest)
     elif c == "ls":
         cmd_ls()
     elif c == "remote":

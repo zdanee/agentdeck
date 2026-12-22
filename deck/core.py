@@ -13,7 +13,9 @@ browser can look at different tabs. A tab = one window: agent | viewer / scratch
 """
 import json, os, secrets, shlex, subprocess, time
 
-HOME = os.path.expanduser(os.environ.get("DECK_HOME", "~/claude"))
+from . import config as _config
+CFG = _config.load()
+HOME = os.path.abspath(os.path.expanduser(os.environ.get("DECK_HOME") or CFG["home"]))
 STATE = os.path.join(HOME, ".deck")
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONF = os.path.join(CODE, "conf", "tmux.conf")
@@ -22,7 +24,7 @@ MAIN = "main"
 DECK = os.path.join(CODE, "bin", "deck")
 os.environ.setdefault("DECK_BIN", DECK)        # tmux.conf runs "$DECK_BIN ..."
 # where the deck differs per machine (all optional; Dr w(AI)tson sets them in /etc/drwatson/deck.env)
-SHELL = os.environ.get("DECK_SHELL", "fish")                 # the shell pane / around the agent
+SHELL = os.environ.get("DECK_SHELL") or CFG["shell"] or _config.login_shell()   # shell pane / around the agent
 LAUNCHER = os.environ.get("DECK_LAUNCHER", "")               # "LAUNCHER KIND CMD..." starts agents
 SYSTEMCTL = ["systemctl"] if os.environ.get("DECK_SYSTEMD") == "system" else ["systemctl", "--user"]
 HOME_HOOK = os.environ.get("DECK_HOME_HOOK", "")             # run once the home tab exists
@@ -175,9 +177,9 @@ def resumable(cwd, session):
     return os.path.exists(f) and os.path.getsize(f) > 200
 
 
+LOCAL_MODEL = os.environ.get("DECK_LOCAL_MODEL") or CFG["local_model"] or "ollama/qwen3:4b"
 AGENTS = {"claude": "Claude Code", "opencode": "OpenCode (free cloud model)",
-          "local": "OpenCode + local model (offline)"}
-LOCAL_MODEL = os.environ.get("DECK_LOCAL_MODEL", "ollama/qwen3:4b")
+          "local": f"OpenCode + own model ({LOCAL_MODEL})"}
 OPENCODE_CONF = os.path.join(CODE, "conf", "opencode.json")
 
 
@@ -187,8 +189,13 @@ def opencode_bin():
 
 
 def rendered(name):
-    """conf/NAME with @DECK@ / @CODE@ filled in, written to the state folder"""
-    src = open(os.path.join(CODE, "conf", name)).read().replace("@DECK@", DECK).replace("@CODE@", CODE)
+    """conf/NAME(.in) with @DECK@ / @CODE@ filled in, written to the state folder"""
+    t = os.path.join(CODE, "conf", name)
+    src = open(t + ".in" if os.path.exists(t + ".in") else t).read().replace("@DECK@", DECK).replace("@CODE@", CODE)
+    if name == "opencode.json":     # the configured model servers as providers
+        d = json.loads(src)
+        d.setdefault("provider", {}).update(_config.opencode_providers(CFG))
+        src = json.dumps(d, indent=2)
     dst = os.path.join(STATE, name)
     try:
         if open(dst).read() == src:
@@ -287,14 +294,15 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     agent_pane = tmux("display", "-p", "-t", wid, "#{pane_id}")
     tmux("set", "-p", "-t", agent_pane, "@role", "agent")
     tmux("select-pane", "-t", agent_pane, "-T", "agent")
-    viewer = tmux("split-window", "-h", "-d", "-P", "-F", "#{pane_id}", "-l", "38%", "-t", agent_pane,
-                  "-c", cwd, *env, f"{DECK} viewer", check=True)
-    tmux("set", "-p", "-t", viewer, "@role", "viewer")
-    tmux("select-pane", "-t", viewer, "-T", "context")
-    shell = tmux("split-window", "-v", "-d", "-P", "-F", "#{pane_id}", "-l", "30%", "-t", viewer,
-                 "-c", cwd, *env, SHELL, check=True)
-    tmux("set", "-p", "-t", shell, "@role", "shell")
-    tmux("select-pane", "-t", shell, "-T", "shell")
+    # the right column (settings: panes): context over shell, either, or none
+    panes = CFG["panes"]
+    if panes.get("shell", True):
+        shell = tmux("split-window", "-h", "-d", "-P", "-F", "#{pane_id}", "-l", "38%", "-t", agent_pane,
+                     "-c", cwd, *env, SHELL, check=True)
+        tmux("set", "-p", "-t", shell, "@role", "shell")
+        tmux("select-pane", "-t", shell, "-T", "shell")
+    if panes.get("context", True):
+        add_viewer(wid, cwd)
     tmux("select-pane", "-t", agent_pane)
     with registry_lock() as reg:
         reg[tab] = {"cwd": cwd, "session": resume, "title": title, "case": case, "opened": now(), "color": color, "agent": kind, "remote": bool(remote),
@@ -304,25 +312,109 @@ def open_tab(cwd, resume=None, title=None, tab=None, case=None, select=True, ext
     return tab
 
 
+def add_viewer(wid, cwd):
+    """the context pane: above the shell pane, or as the right column when there is no shell"""
+    tab = tmux("display", "-p", "-t", wid, "#{@deck_id}")
+    env = ["-e", f"DECK_TAB={tab}", "-e", f"DECK_HOME={HOME}"]
+    sh = pane_by_role(tab, "shell")
+    if sh:
+        args = ["-v", "-b", "-l", "70%", "-t", sh]
+    else:
+        args = ["-h", "-l", "38%", "-t", pane_by_role(tab, "agent") or wid]
+    v = tmux("split-window", "-d", "-P", "-F", "#{pane_id}", *args, "-c", cwd, *env, f"{DECK} viewer", check=True)
+    tmux("set", "-p", "-t", v, "@role", "viewer")
+    tmux("select-pane", "-t", v, "-T", "context")
+    return v
+
+
+def ensure_viewer(tab):
+    """a tab without its context pane (hidden in the settings) gets one when something is shown"""
+    if pane_by_role(tab, "viewer") or parked_viewer(tab):
+        return
+    wid = window_of(tab)
+    if wid:
+        add_viewer(wid, registry().get(tab, {}).get("cwd") or HOME)
+
+
+def home_cmd():
+    """the home desk, restarted if it ever exits (its window must never close: the bar's ⌂ deck
+    button and new tabs rely on home being the first window)"""
+    # through sh: tmux runs the command with default-shell, which may be fish (no while/do/done)
+    loop = f"while :; do {shlex.quote(DECK)} home; sleep 2; done"
+    return f"sh -c {shlex.quote(loop)}"
+
+
+def _home_setup(wid):
+    tmux("set", "-w", "-t", wid, "@deck_id", "home")
+    tmux("set", "-w", "-t", wid, "@title", "home")
+    if HOME_HOOK:      # e.g. Dr w(AI)tson: its setup panel + a shell next to the desk
+        subprocess.run([HOME_HOOK, wid], env={**os.environ, "DECK_HOME": HOME})
+
+
+def _systemctl(*args):
+    try:
+        return subprocess.run([*SYSTEMCTL, *args], capture_output=True).returncode == 0
+    except OSError:          # no systemd at all
+        return False
+
+
+def start_service(unit, args):
+    """start a deck service: its systemd unit when there is one, else `deck ARGS` as a plain background
+    process (no systemd, or the units are not installed), at most one of each (pidfile)"""
+    if _systemctl("start", unit):
+        return "systemd"
+    pidf = os.path.join(STATE, "run", unit.replace(".service", ".pid"))
+    try:
+        pid = int(open(pidf).read())
+        if DECK in open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="replace"):
+            return "running"
+    except (OSError, ValueError):
+        pass
+    os.makedirs(os.path.dirname(pidf), exist_ok=True)
+    log = open(os.path.join(STATE, "run", unit.replace(".service", ".log")), "ab")
+    p = subprocess.Popen([DECK, *args], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    with open(pidf, "w") as f:
+        f.write(str(p.pid))
+    return "started"
+
+
 def ensure_main():
     """the main session with its home tab (window 0)"""
     if running():
+        ensure_home()
         return
     if not server_up():
-        # normally systemd starts the server; fall back to a plain one
-        subprocess.run([*SYSTEMCTL, "start", "deck.service"], capture_output=True)
-        for _ in range(20):
-            if server_up():
-                break
-            time.sleep(0.1)
+        # normally systemd starts the server (it then outlives terminals and desktop crashes); without
+        # systemd or the unit, new-session below starts a plain server with the deck's tmux.conf
+        try:
+            if subprocess.run([*SYSTEMCTL, "start", "deck.service"], capture_output=True).returncode == 0:
+                for _ in range(20):
+                    if server_up():
+                        break
+                    time.sleep(0.1)
+        except OSError:
+            pass
+    start_service("deck-daemon.service", ["daemon"])     # tab states, notifications, restore registry
     # a roomy start size: the home hook lays out its panes before any client is attached
     tmux("new-session", "-d", "-s", MAIN, "-n", "home", "-x", "200", "-y", "50", "-c", HOME, "-e", f"DECK_HOME={HOME}",
-         f"{DECK} home", check=True)
-    tmux("set", "-w", "-t", f"{MAIN}:0", "@deck_id", "home")
-    tmux("set", "-w", "-t", f"{MAIN}:0", "@title", "home")
-    if HOME_HOOK:      # e.g. Dr w(AI)tson: its setup panel + a shell next to the desk
-        subprocess.run([HOME_HOOK, tmux("display", "-p", "-t", f"{MAIN}:0", "#{window_id}")],
-                       env={**os.environ, "DECK_HOME": HOME})
+         home_cmd(), check=True)
+    _home_setup(tmux("display", "-p", "-t", f"{MAIN}:0", "#{window_id}"))
+
+
+def ensure_home(wins=None):
+    """put the home tab back in front if its window is gone; returns True when it was recreated"""
+    wins = wins if wins is not None else fmt_rows("list-windows", ["window_id", "@deck_id"], "-t", MAIN)
+    if any(w["@deck_id"] == "home" for w in wins):
+        return False
+    first = min((w["window_id"] for w in wins), default=None)
+    args = ["-b", "-t", f"{MAIN}:^"] if first else ["-t", f"{MAIN}:0"]
+    wid = tmux("new-window", "-d", *args, "-P", "-F", "#{window_id}", "-n", "home", "-c", HOME,
+               "-e", f"DECK_HOME={HOME}", home_cmd())
+    if wid:
+        _home_setup(wid)
+        tmux("move-window", "-r", "-t", MAIN)     # renumber: home becomes 0
+        return True
+    return False
 
 
 # --- pop out / push back (one tab in its own terminal window) ----------------------
@@ -356,12 +448,33 @@ def push_back(tab):
     tmux("kill-session", "-t", f"={sess}")
 
 
+TERMINALS = [  # (program, args before the command), the first one found is used
+    ("konsole", ["-e"]), ("x-terminal-emulator", ["-e"]), ("cosmic-term", ["-e"]), ("gnome-terminal", ["--"]),
+    ("kgx", ["--"]), ("ptyxis", ["--"]), ("xfce4-terminal", ["-x"]), ("tilix", ["-e"]), ("kitty", []),
+    ("alacritty", ["-e"]), ("foot", []), ("wezterm", ["start", "--"]), ("xterm", ["-e"]),
+    ("xdg-terminal-exec", [])]
+
+
 def open_terminal(cmd):
-    """a new terminal window (Konsole when there is one)"""
+    """a new terminal window; False when there is no terminal program"""
     import shutil
-    term = shutil.which("konsole")
-    args = [term, "-e", *cmd] if term else ["xdg-terminal-exec", *cmd]
-    subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for prog, pre in TERMINALS:
+        if shutil.which(prog):
+            subprocess.Popen([prog, *pre, *cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            return True
+    return False
+
+
+def popup(cmd, title, from_window=None, w="90%", h="85%"):
+    """a tmux popup on the client looking at from_window (else the most recently active one)"""
+    rows = fmt_rows("list-clients", ["client_activity", "client_name", "window_id"])
+    pool = [r for r in rows if from_window and r["window_id"] == from_window] or rows
+    if not pool:
+        return False
+    c = max(pool, key=lambda r: int(r["client_activity"] or 0))["client_name"]
+    tmux("display-popup", "-c", c, "-E", "-w", w, "-h", h, "-T", f" {title} ", cmd)
+    return True
 
 
 # --- switching tabs from inside a deck UI (home desk, overview popup) -----------------
@@ -418,8 +531,13 @@ def park_viewer(tab):
 def unpark_viewer(tab):
     """put the context pane back above the shell pane, as it was"""
     v = parked_viewer(tab)
-    sh = pane_by_role(tab, "shell")
-    if not v or not sh:
+    if not v:
         return
-    tmux("join-pane", "-d", "-v", "-b", "-l", "70%", "-s", v, "-t", sh)
+    sh = pane_by_role(tab, "shell")
+    if sh:
+        tmux("join-pane", "-d", "-v", "-b", "-l", "70%", "-s", v, "-t", sh)
+    elif pane_by_role(tab, "agent"):
+        tmux("join-pane", "-d", "-h", "-l", "38%", "-s", v, "-t", pane_by_role(tab, "agent"))
+    else:
+        return
     tmux("set", "-p", "-u", "-t", v, "@park_of")
